@@ -44,7 +44,11 @@ let zoom = 1, z = 1; const C = { x: 270, y: 337 };
 function lens() { const W = innerWidth, H = innerHeight, t = R.real(); z += (zoom - z) * .16; if (zoom === 1 && z < 1.01) { z = 1; if (R.cam.view?.enabled) R.cam.clearViewOffset(); return; }
   R.cam.clearViewOffset(); if (t) { P.copy(t.pos); P.y = t.p.rest + .5; P.project(R.cam); C.x += ((P.x + 1) / 2 * W - C.x) * .2; C.y += ((1 - P.y) / 2 * H + 20 - C.y) * .2; }
   const w = W / z, h = H / z, lim = (v, m) => Math.max(0, Math.min(m, v)); R.cam.setViewOffset(W, H, lim(C.x - w / 2, W - w), lim(C.y - h / 2, H - h), w, h); }
-const shoot = g => function* () { for (const _ of g()) { lens(); pointer(); yield; } };
+// a line only the trailer has: her picture bounces while she talks, and said() waits for the end of it
+let left = 0, nanay = false; const tell = (k, her = true) => { left = Math.ceil((window.__say(k) + .08) * F); nanay = her; };
+function* said(f) { while (left > 0) { f?.(); yield; } }
+const bounce = () => { left--; for (const e of document.querySelectorAll('#face,#card .n')) { e.style.transformOrigin = e.id ? '0 0' : ''; e.style.scale = nanay && left > 0 ? (e.id ? 1.04 : 1.02) + Math.abs(Math.sin(left * .42)) * (e.id ? .12 : .05) : ''; } };
+const shoot = g => function* () { for (const _ of g()) { bounce(); lens(); pointer(); yield; } };
 // not in the game: what the titas get to eat when you fail
 let manok; function serveManok(on) {
   let table; R.scene.traverse(o => { if (o.children.some(c => Array.isArray(c.userData))) table = o; }); for (const c of table.children) if (c !== manok) c.visible = !on;
@@ -74,11 +78,11 @@ function* tale() {
   round(1, 'SIBUYAS', { pts: 4210, pat: 78 }); S.cried = true; shout('d1', 'Paalis na raw si Tita Baby!'); R.real().dodges = 1; yield* wait(.5, () => chase()); yield* swing(); yield* wait(1.9, () => chase(.5)); document.body.classList.remove('cry');
   round(2, 'LUYA', { pts: 8120, pat: 57 }); shout('d2', 'Kasama pala si Tita Girlie!'); R.real().dodges = 1; yield* wait(.35, () => chase(1.6)); yield* swing(1.6); yield* wait(1.9, () => glide(1.5, 2.4, .1));
   round(3, 'SILI', { pts: 11330, pat: 45 }); shout('d3', 'Nasa kanto na sila!'); for (let i = 0; i < 6; i++) { R.real().sta = 1; yield* swing(); }
-  round(4, 'BANGUS', { pts: 15480, pat: 32 }); shout('d4', 'Nasa tapat na sila!'); yield* wait(.9, () => chase()); yield* strike(2); cap('<b>Isa na lang!</b>'); yield* wait(.5, () => { R.real().sta = .02; chase(); }); yield* strike(); cap(); yield* frenzy(1);
+  round(4, 'BANGUS', { pts: 15480, pat: 32 }); cap('<i>“Nasa tapat na sila!”</i>'); tell('d4', false); yield* wait(.9, () => chase()); yield* strike(2); yield* said(() => chase()); cap('<b>Isa na lang!</b>'); tell('n7'); yield* wait(.5, () => { R.real().sta = .02; chase(); }); yield* strike(); cap(); yield* frenzy(1);
   // 6. they are here
   R.home(); R.startEnding(); ff(.7, () => S.mode === 'story'); after('nakahain na'); yield* wait(1.6); after('panis na kayong'); yield* until('Tita naman'); yield* until('…', 1); yield* wait(1.9); R.story.next(); yield* wait(2.6);
   // 7. come and play
-  R.home(); card(LOGO + '<div class="n"></div><p class="a">Laro na, anak!</p><p class="b">Libre, sa browser. Phone o computer.</p><p class="c">#appbuildersphgamejam2026</p>', 'fin'); window.__fx('win'); yield* wait(.5); window.__say('win'); yield* wait(4.3);
+  R.home(); card(LOGO + '<div class="n"></div><p class="a">Laro na, anak!</p><p class="b">Libre, sa browser. Phone o computer.</p><p class="c">#appbuildersphgamejam2026</p>', 'fin'); window.__fx('win'); yield* wait(.5); window.__say('win'); yield* wait(3.8);
 }
 function* flail() {
   // 3. what happens if you just flail
@@ -92,10 +96,10 @@ function* flail() {
 }
 function* teach() {
   // 4. so this is how you do it
-  R.home(); cap(); card('<div class="n big"></div><p class="a">Ganito kasi \'yan, anak.</p>'); window.__fx('win'); yield* wait(1.3); card();
-  round(0, 'KAMATIS', { pat: 57 }); pointing = true; R.real().sta = 1; cap('<u>1</u> <b>I-click o i-tap</b><br>para tumaga. Iiwas siya.'); yield* wait(.7, () => chase()); yield* swing(); yield* swing(); yield* wait(.2, () => chase());
-  cap('<u>2</u> Bawat iwas,<br><b>nauubos ang lakas</b> niya.'); mark('#hp'); zoom = 1.6; for (const sta of [.86, .74, .63, .53, .45]) { R.real().sta = sta; yield* swing(); }
-  cap('<u>3</u> Pula na? <b>TIRA!</b>'); yield* wait(1, () => { R.real().sta = .2; chase(); }); yield* strike(); mark(); zoom = 1;
-  cap('<u>4</u> <b>TADTARIN!</b><br>Bawat hiwa, puntos.'); yield* frenzy(3);
-  S.bonus = 0; pointing = false; yield; cap('Sa kaldero na!<br><b>Kalma</b> si Nanay.'); mark('#nanay .bar'); yield* wait(1.6); mark();
+  R.home(); cap(); card('<div class="n big"></div><p class="a">Ganito kasi \'yan, anak.</p>'); yield* wait(.15); tell('n1'); yield* said(); card();
+  round(0, 'KAMATIS', { pat: 59 }); pointing = true; R.real().sta = 1; cap('<u>1</u> <b>I-click o i-tap</b><br>para tumaga. Iiwas siya.'); tell('n2'); yield* wait(.75, () => chase()); for (let i = 0; i < 4; i++) yield* swing(); yield* said(() => chase());
+  cap('<u>2</u> Bawat iwas,<br><b>nauubos ang lakas</b> niya.'); mark('#hp'); zoom = 1.6; tell('n3'); for (const sta of [.86, .76, .66, .57, .5, .42]) { R.real().sta = sta; yield* swing(); } yield* said(() => chase());
+  cap('<u>3</u> Pula na? <b>TIRA!</b>'); tell('n4'); yield* wait(1, () => { R.real().sta = .2; chase(); }); yield* strike(); yield* said(); mark(); zoom = 1;
+  cap('<u>4</u> <b>TADTARIN!</b><br>Bawat hiwa, puntos.'); tell('n5'); yield* frenzy(2.3); tell('n6'); yield* frenzy(.6);
+  S.bonus = 0; pointing = false; yield; cap('Sa kaldero na!<br><b>Kalma</b> si Nanay.'); mark('#nanay .bar'); yield* wait(1.6); S.timers = []; yield* said(); mark();
 }
