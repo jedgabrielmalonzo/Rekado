@@ -1,0 +1,537 @@
+import * as THREE from './three.min.js';
+import { slicePart, heap } from './slice.js';
+import { CAST, DISHES, PROPS, paint } from './food.js';
+import { initSound, awake, mute, volume, suspend, fx, snd, speak, hush, level } from './sound.js';
+import { VOICE } from './voice.js';
+import { makeKubo } from './kubo.js';
+import { makeStory } from './story.js';
+await Promise.all(['9px Londrina', '700 9px Grandstander'].map(f => document.fonts.load(f))).catch(() => {});   // the labels painted on canvases below need them
+
+const $ = id => document.getElementById(id), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const rnd = (a, b) => a + Math.random() * (b - a), pick = a => a[Math.random() * a.length | 0], clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
+const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+const UP = V(0, 1, 0);
+// Tuning knobs
+const T = { swing: .13, bonus: 5.5, drain: 2.2, missCost: .5, reward: 38, maxPieces: 44, evade: .42, regen: .04 };
+
+// ---------- renderer & kitchen ----------
+const gl = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+document.body.prepend(gl.domElement);
+gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFShadowMap;
+gl.toneMapping = THREE.NeutralToneMapping; gl.toneMappingExposure = 1.05;
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#3a2412');
+const cam = new THREE.PerspectiveCamera(50, 1, .1, 80);
+{ // soft studio environment for reflections
+  const s = new THREE.Scene(); s.background = new THREE.Color('#5b4636');
+  for (const [x, y, z, w, h, k] of [[-4, 6, 2, 5, 5, 9], [5, 4, 4, 2, 5, 4], [0, 3, -7, 8, 2, 2]]) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color('#fff0d8').multiplyScalar(k), side: 2 }));
+    m.position.set(x, y, z); m.lookAt(0, 0, 0); s.add(m); }
+  scene.environment = new THREE.PMREMGenerator(gl).fromScene(s, .04).texture; scene.environmentIntensity = .55;
+}
+const hemi = new THREE.HemisphereLight('#ffeccc', '#7a3d1a', 1.1); scene.add(hemi);
+const sun = new THREE.DirectionalLight('#fff0d2', 2.7); sun.position.set(-6, 11, 3); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 26 });
+sun.shadow.bias = -.0006; sun.shadow.normalBias = .03; sun.shadow.radius = 4; scene.add(sun);
+
+function canvasTex(w, h, draw, rx = 1, ry = 1) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.anisotropy = 8; return t;
+}
+const std = (o) => new THREE.MeshStandardMaterial({ roughness: .5, ...o });
+function add(geo, mat, x, y, z, par = scene, cast = true) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = cast; m.receiveShadow = true; par.add(m); return m; }
+const lathe = (pts, seg = 40) => new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), seg);
+
+const wood = canvasTex(1024, 1024, (g, w, h) => {
+  g.fillStyle = '#87451c'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 2600; i++) { const y = Math.random() * h, x = Math.random() * w, l = rnd(60, 420);
+    g.strokeStyle = pick(['#5f2c0e', '#a9652f', '#73380f', '#b97a42', '#4d220a']); g.globalAlpha = rnd(.08, .32); g.lineWidth = rnd(.6, 3);
+    g.beginPath(); g.moveTo(x, y); g.bezierCurveTo(x + l * .3, y + rnd(-5, 5), x + l * .6, y + rnd(-5, 5), x + l, y + rnd(-3, 3)); g.stroke(); }
+  g.globalAlpha = .55; g.fillStyle = '#4e2208'; for (let y = 0; y < h; y += 256) g.fillRect(0, y, w, 3);
+}, 3, 2.8);
+add(new THREE.BoxGeometry(30, .6, 18), std({ map: wood, roughness: .42 }), 0, -.3, 3.8, scene, false);
+const back = new THREE.Group(); scene.add(back);   // the wall steps back in the opening so Nanay can stand behind the table
+// kalendaryo from the neighbourhood hardware store
+add(new THREE.PlaneGeometry(1.9, 2.5), std({ roughness: .9, map: canvasTex(380, 500, (g) => {
+  g.fillStyle = '#fffaf0'; g.fillRect(0, 0, 380, 500); g.fillStyle = '#d8201a'; g.fillRect(0, 0, 380, 120);
+  g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = '58px Londrina, sans-serif'; g.fillText('DISYEMBRE', 190, 84);
+  g.font = '25px Londrina, sans-serif'; for (let d = 1; d <= 31; d++) { const k = d + 1; g.fillStyle = k % 7 ? '#2a0f0a' : '#d8201a'; g.fillText(d, 45 + (k % 7) * 48, 172 + (k / 7 | 0) * 54); }
+  g.strokeStyle = '#d8201a'; g.lineWidth = 5; g.beginPath(); g.arc(45 + (32 % 7) * 48, 163 + (32 / 7 | 0) * 54, 25, 0, 7); g.stroke();
+}) }), 3.1, 3.4, -5.1, back);
+// the giant spoon and fork every dining room owns
+const big = new THREE.Group(); back.add(big); makeKubo({ add, std, lathe, canvasTex, back, day: big });
+{ const m = std({ color: '#6b3412', roughness: .35 }), sp = new THREE.Group(), fk = new THREE.Group();
+  add(new THREE.SphereGeometry(.62, 24, 16).scale(1, 1.35, .22), m, 0, 1.5, 0, sp); add(new THREE.CapsuleGeometry(.13, 2.6, 6, 12), m, 0, -.6, 0, sp);
+  add(new THREE.CapsuleGeometry(.13, 2.6, 6, 12), m, 0, -.6, 0, fk); add(new THREE.BoxGeometry(1.05, .5, .16), m, 0, .95, 0, fk);
+  for (let i = -1; i < 2; i++) add(new THREE.CapsuleGeometry(.1, 1.1, 4, 10), m, i * .42, 1.7, 0, fk);
+  sp.position.set(-1.6, 3.5, -5); fk.position.set(.1, 3.5, -5); big.add(sp, fk); }
+// kaldero: chopped food flies in here
+const POT = V(-4.6, 0, -3.5), potG = new THREE.Group();
+{ const m = std({ color: '#b9bfc4', metalness: .85, roughness: .32, side: 2 }), g = potG;
+  add(lathe([[0, .05], [1.05, .05], [1.3, .4], [1.35, 1.25], [1.5, 1.32], [1.5, 1.4], [1.28, 1.38], [1.22, .4], [0, .2]]), m, 0, 0, 0, g);
+  add(new THREE.CircleGeometry(1.25, 32).rotateX(-Math.PI / 2), std({ color: '#c8741c', roughness: .12 }), 0, 1, 0, g);
+  for (const s of [-1, 1]) add(new THREE.TorusGeometry(.26, .07, 8, 18), std({ color: '#2a2422' }), s * 1.55, 1.05, 0, g).rotation.x = Math.PI / 2;
+  g.position.copy(POT); scene.add(g); }
+const stew = new THREE.Group(); potG.add(stew);   // what has been chopped so far, floating in the broth
+const solids = [{ x: POT.x, z: POT.z, r: 1.5, h: 1.42, hard: 1 }];   // things the knife cannot pass through
+function bottle(x, z, body, cap, label, txt, s = 1) {
+  const g = new THREE.Group(); add(lathe([[0, 0], [.42, 0], [.45, .08], [.45, 1.35], [.17, 1.85], [.17, 2.25], [0, 2.25]]), std({ color: body, roughness: .08 }), 0, 0, 0, g);
+  add(new THREE.CylinderGeometry(.2, .2, .28, 20), std({ color: cap }), 0, 2.32, 0, g);
+  add(new THREE.CylinderGeometry(.46, .46, .75, 32, 1, true), std({ roughness: .7, map: canvasTex(512, 128, (c) => { c.fillStyle = label; c.fillRect(0, 0, 512, 128); c.fillStyle = '#fff'; c.font = '54px Londrina, sans-serif'; c.textAlign = 'center'; for (let i = 0; i < 3; i++) c.fillText(txt, 85 + i * 171, 87); }) }), 0, .72, 0, g).rotation.y = Math.PI / 6 * 5 + .25;
+  g.position.set(x, 0, z); g.scale.setScalar(s); scene.add(g); solids.push({ g, x, z, s, r: .45, h: 2.46 * s, body, cap, label, juice: body });
+}
+bottle(4.4, -4, '#1c0c06', '#d8201a', '#d8201a', 'TOYO'); bottle(5.6, -3.9, '#d9e3c8', '#13756c', '#13756c', 'SUKA', 1.05); bottle(6.8, -3.7, '#9c4a10', '#f2c230', '#b8860b', 'PATIS', .95);
+{ const m = std({ color: '#f8f6ef', roughness: .15, side: 2 }), g = new THREE.Group();   // sawsawan
+  add(lathe([[0, .04], [.45, .04], [.95, .42], [1, .42], [.5, 0], [0, 0]]), m, 0, 0, 0, g); add(new THREE.CircleGeometry(.72, 28).rotateX(-Math.PI / 2), std({ color: '#2b1006', roughness: .06 }), 0, .27, 0, g);
+  add(new THREE.TorusGeometry(.97, .035, 6, 40).rotateX(Math.PI / 2), std({ color: '#1f5fa8' }), 0, .42, 0, g); g.position.set(6.1, 0, .4); scene.add(g); solids.push({ g, x: 6.1, z: .4, s: 1, r: 1, h: .45, juice: '#2b1006' }); }
+{ const t = canvasTex(256, 256, (g) => { g.fillStyle = '#fff'; g.fillRect(0, 0, 256, 256); g.fillStyle = '#d8201a99'; for (let i = 0; i < 256; i += 64) { g.fillRect(i, 0, 28, 256); g.fillRect(0, i, 256, 28); } }, 2, 2);
+  const m = add(new THREE.BoxGeometry(3.4, .05, 3), std({ map: t, roughness: .95 }), -6.6, .03, 2.4, scene, false); m.rotation.y = .35; }
+
+// ---------- pieces: anything the knife can cut ----------
+const pieces = [], props = [], flying = [];
+function buildGeo(p) {
+  const n = p.skin.p.length / 3, g = new THREE.BufferGeometry();
+  const pos = new Float32Array(p.skin.p.length + p.flesh.p.length), nor = new Float32Array(pos.length);
+  pos.set(p.skin.p); pos.set(p.flesh.p, p.skin.p.length); nor.set(p.skin.n); nor.set(p.flesh.n, p.skin.p.length);
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  if (n) g.addGroup(0, n, 0); if (p.flesh.p.length) g.addGroup(n, p.flesh.p.length / 3, 1);
+  return g;
+}
+function makePiece(parts, s, pos, quat) {
+  const box = new THREE.Box3(), v = V();
+  for (const p of parts) for (const k of ['skin', 'flesh']) for (let i = 0; i < p[k].p.length; i += 3) box.expandByPoint(v.set(p[k].p[i], p[k].p[i + 1], p[k].p[i + 2]));
+  const c = box.getCenter(V()), g = new THREE.Group(), inner = new THREE.Group();
+  inner.scale.setScalar(s); inner.position.copy(c).multiplyScalar(-s); g.add(inner);
+  for (const p of parts) { const m = new THREE.Mesh(buildGeo(p), p.mats); m.castShadow = m.receiveShadow = true; inner.add(m); }
+  g.quaternion.copy(quat); g.position.copy(pos).add(c.clone().multiplyScalar(s).applyQuaternion(quat)); scene.add(g);
+  const size = box.getSize(V()).multiplyScalar(s);
+  const o = { parts, g, inner, s, c, r: Math.max(size.x, size.z) / 2, v: V(), vy: 0, tq: quat.clone(), rest: 0 }; settle(o); return o;
+}
+function settle(o) { // height at which the piece rests on the board in its target pose
+  let lo = 0; const v = V();
+  for (const p of o.parts) for (const k of ['skin', 'flesh']) { const P = p[k].p; for (let i = 0; i < P.length; i += 9) lo = Math.min(lo, v.set(P[i], P[i + 1], P[i + 2]).sub(o.c).applyQuaternion(o.tq).y); }
+  o.rest = -lo * o.s;
+}
+function drop(o) { o.g.removeFromParent(); o.g.traverse(m => m.geometry?.dispose()); }
+// cut piece o with the blade (centre k, unit direction d, half length h). Returns [a,b] or null.
+function cutPiece(o, k, d, h) {
+  const N = V(d.z, 0, -d.x), rel = V().subVectors(o.g.position, k);
+  if (Math.abs(rel.dot(d)) > h + o.r * .7 || Math.abs(rel.dot(N)) > o.r * 1.5) return null;
+  o.g.updateMatrixWorld(true);
+  const pl = new THREE.Plane().setFromNormalAndCoplanarPoint(N, k).applyMatrix4(o.inner.matrixWorld.clone().invert());
+  const n = pl.normal.toArray(), dd = -pl.constant, A = [], B = [];
+  let lo = 0, hi = 0;
+  for (const p of o.parts) for (const key of ['skin', 'flesh']) { const P = p[key].p; for (let i = 0; i < P.length; i += 3) { const s = P[i] * n[0] + P[i + 1] * n[1] + P[i + 2] * n[2] - dd; if (s < lo) lo = s; if (s > hi) hi = s; } }
+  if (lo * o.s > -.06 || hi * o.s < .06) return null;
+  for (const p of o.parts) { const [f, b] = slicePart(p, n, dd); for (const [q, L] of [[f, A], [b, B]]) if (q.skin.p.length + q.flesh.p.length) L.push({ ...q, mats: p.mats }); }
+  const base = o.inner.getWorldPosition(V()), q = o.g.quaternion.clone();
+  const out = [[A, 1], [B, -1]].map(([L, s]) => {
+    const w = makePiece(L, o.s, base, q);
+    w.tq.premultiply(new THREE.Quaternion().setFromAxisAngle(V().crossVectors(N.clone().multiplyScalar(-s), UP).normalize(), rnd(.25, .5))).premultiply(new THREE.Quaternion().setFromAxisAngle(UP, rnd(-.2, .2)));
+    settle(w); w.v.copy(N).multiplyScalar(s * rnd(2.2, 3.4)).addScaledVector(d, rnd(-.8, .8)); w.vy = rnd(1.5, 3); w.far = o.far; return w;
+  });
+  drop(o); return out;
+}
+function tickPieces(L, dt) {
+  for (let i = 0; i < L.length; i++) { const o = L[i], p = o.g.position;
+    p.addScaledVector(o.v, dt); o.v.multiplyScalar(Math.exp(-6 * dt)); o.vy -= 22 * dt; p.y += o.vy * dt;
+    if (p.y < o.rest) { p.y = o.rest; o.vy = o.vy < -3 ? -o.vy * .25 : 0; }
+    o.g.quaternion.slerp(o.tq, 1 - Math.exp(-9 * dt));
+    if (o.far) p.z = Math.max(p.z, -4.7); else { p.x = clamp(p.x, -ARENA.x - .8, ARENA.x + .8); p.z = clamp(p.z, -ARENA.z - .6, ARENA.z + .6); }
+    if (L === pieces) for (let j = i + 1; j < L.length; j++) { const q = L[j].g.position, dx = q.x - p.x, dz = q.z - p.z, m = (o.r + L[j].r) * .55, dd = Math.hypot(dx, dz);
+      if (dd < m && dd > .001) { const k = (m - dd) / dd * Math.min(1, 5 * dt); p.x -= dx * k; p.z -= dz * k; q.x += dx * k; q.z += dz * k; } }
+  }
+}
+
+// ---------- breakables: bottles and the dish turn into shards, which are props like any other and can be cut again ----------
+const soup = g => { const q = g.index ? g.toNonIndexed() : g; return { p: [...q.attributes.position.array], n: [...q.attributes.normal.array] }; }, bare = () => ({ p: [], n: [] });
+function shards(o) {
+  if (!o.body) {   // the dish: wedges of its own profile, with the broken edge filled in
+    const china = std({ color: '#f8f6ef', roughness: .2, side: 2 }), edge = std({ color: '#d9cdb4', roughness: .9, side: 2 }), blue = std({ color: '#1f5fa8', side: 2 }), v = p => p.map(([x, y]) => new THREE.Vector2(x, y));
+    const bowl = v([[0, .04], [.45, .04], [.95, .42], [1, .42], [.5, 0], [0, 0]]), rim = v([[.93, .42], [.97, .455], [1.01, .42], [.97, .385], [.93, .42]]), at = [0, .9, 2.1, 2.9, 4.1, 5.2, 6.283];
+    return at.slice(1).map((b, i) => { const a = at[i], cap = q => soup(new THREE.ShapeGeometry(new THREE.Shape(bowl)).rotateY(q - Math.PI / 2)), A = cap(a), B = cap(b);
+      return [{ skin: soup(new THREE.LatheGeometry(bowl, 10, a, b - a)), flesh: { p: [...A.p, ...B.p], n: [...A.n, ...B.n] }, mats: [china, edge] }, { skin: soup(new THREE.LatheGeometry(rim, 10, a, b - a)), flesh: bare(), mats: [blue, blue] }]; });
+  }
+  const m = c => [std({ color: c, roughness: .12, side: 2 }), std({ color: new THREE.Color(c).lerp(new THREE.Color('#fff'), .35), roughness: .1, side: 2 })];
+  let L = [[{ skin: soup(lathe([[0, 0], [.42, 0], [.45, .08], [.45, 1.35], [.17, 1.85], [.17, 2.25], [0, 2.25]], 24)), flesh: bare(), mats: m(o.body) }, { skin: soup(new THREE.CylinderGeometry(.462, .462, .75, 24).translate(0, .72, 0)), flesh: bare(), mats: m(o.label) }, { skin: soup(new THREE.CylinderGeometry(.2, .2, .28, 16).translate(0, 2.32, 0)), flesh: bare(), mats: m(o.cap) }]];
+  for (const [x, y, z, d] of [[.3, 1, .15, 1.42], [1, .35, .4, .28], [-.5, .6, 1, .4]]) { const l = Math.hypot(x, y, z);
+    L = L.flatMap(P => { const A = [], B = []; for (const p of P) slicePart(p, [x / l, y / l, z / l], d / l).forEach((q, i) => { if (q.skin.p.length + q.flesh.p.length) (i ? B : A).push({ ...q, mats: p.mats }); }); return [A, B].filter(q => q.length); }); }
+  return L;
+}
+function smash(o) {
+  o.broken = true; o.g.visible = false; fx('glass'); S.shake = Math.max(S.shake, .4); const c = V(o.x, o.h * .4, o.z), I = new THREE.Quaternion();
+  splash(c, o.juice, 26, 1.1); splash(c, '#f4fbff', 14, 1.3); pop('Crash!', c, 'r');
+  o.spill = add(new THREE.CircleGeometry(1, 36).rotateX(-Math.PI / 2), std({ color: o.juice, roughness: .05, transparent: true, opacity: .8 }), o.x, .014, o.z + .2, scene, false); o.spill.scale.set(o.body ? 1.05 : .85, 1, o.body ? .75 : .7);
+  for (const P of shards(o)) { const w = makePiece(P, o.s, V(o.x, 0, o.z), I), a = rnd(0, 6.28);
+    w.tq.setFromAxisAngle(V(Math.cos(a), 0, Math.sin(a)), o.body ? rnd(1.2, 1.8) : rnd(.05, .3)).premultiply(new THREE.Quaternion().setFromAxisAngle(UP, rnd(-.6, .6))); settle(w);
+    w.v.subVectors(w.g.position, c).setY(0).normalize().multiplyScalar(rnd(2, 5)); w.vy = rnd(2, 5); w.far = 1; props.push(w); }
+}
+function mend() { if (!solids.some(o => o.broken)) return; for (const o of solids) if (o.broken) { o.broken = false; o.g.visible = true; drop({ g: o.spill }); } dress(); }
+
+// ---------- juice, scars ----------
+const JN = 260, juice = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), std({ roughness: .15 }), JN), jp = Array.from({ length: JN }, () => ({ t: 0, p: V(), v: V(), s: 0 }));
+juice.frustumCulled = false; scene.add(juice); let ji = 0; const M4 = new THREE.Matrix4();
+const col = new THREE.Color(); for (let i = 0; i < JN; i++) { juice.setColorAt(i, col); juice.setMatrixAt(i, M4.makeScale(0, 0, 0)); }
+function splash(p, color, n, pow = 1) { col.set(color); for (let i = 0; i < n; i++) { const j = jp[ji], a = rnd(0, 6.28), f = rnd(1, 5) * pow; j.p.copy(p); j.p.y += .3; j.v.set(Math.cos(a) * f, rnd(2, 7) * pow, Math.sin(a) * f); j.s = rnd(.03, .1); j.t = rnd(.6, 1.3); juice.setColorAt(ji, col); ji = (ji + 1) % JN; } juice.instanceColor.needsUpdate = true; }
+const SN = 140, scars = new THREE.InstancedMesh(new THREE.PlaneGeometry(.045, 2.5).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#2e1204', transparent: true, opacity: .62, depthWrite: false }), SN); let si = 0;
+scars.frustumCulled = false; scene.add(scars); for (let i = 0; i < SN; i++) scars.setMatrixAt(i, M4.makeScale(0, 0, 0));
+function scar(k, yaw) { M4.makeRotationY(yaw).setPosition(k.x, .006 + si * .00004, k.z); scars.setMatrixAt(si, M4); si = (si + 1) % SN; scars.instanceMatrix.needsUpdate = true; }
+
+// ---------- the player's arm ----------
+const knife = new THREE.Group(), skin = paint(`return mix(vec3(.27,.105,.045),vec3(.35,.15,.07),ns(p*3.));`, .62); scene.add(knife);
+{ const sh = new THREE.Shape(); sh.moveTo(-1.25, .3); sh.quadraticCurveTo(-.95, .02, -.5, 0); sh.lineTo(1.2, 0); sh.lineTo(1.25, .62); sh.lineTo(-.7, .62); sh.quadraticCurveTo(-1.1, .55, -1.25, .3);
+  const blade = add(new THREE.ExtrudeGeometry(sh, { depth: .03, bevelEnabled: true, bevelSize: .02, bevelThickness: .02, bevelSegments: 1 }), std({ color: '#dfe6ea', metalness: .9, roughness: .22 }), 0, 0, 0, knife);
+  blade.geometry.translate(0, 0, -.015); blade.geometry.rotateY(-Math.PI / 2);   // tip points away from the player
+  const h = std({ color: '#4a1d0a', roughness: .4 }), brass = std({ color: '#e0b040', metalness: .8, roughness: .3 });
+  add(new THREE.CapsuleGeometry(.17, 1.25, 6, 14).rotateX(Math.PI / 2), h, 0, .42, 1.95, knife); add(new THREE.CylinderGeometry(.2, .2, .1, 16).rotateX(Math.PI / 2), brass, 0, .42, 1.3, knife);
+  const hand = new THREE.Group(); hand.position.set(0, .42, 2); knife.add(hand);
+  add(new THREE.SphereGeometry(.42, 20, 16).scale(.95, .8, 1.15), skin, .14, .16, .12, hand);
+  const wrap = (pts, r) => { const cv = new THREE.CatmullRomCurve3(pts.map(p => V(...p))); add(new THREE.TubeGeometry(cv, 24, r, 10), skin, 0, 0, 0, hand); for (const p of [cv.getPoint(0), cv.getPoint(1)]) add(new THREE.SphereGeometry(r, 12, 10), skin, p.x, p.y, p.z, hand); };   // fingers go under the handle and up its far side
+  for (let i = 0; i < 4; i++) { const z = -.33 + i * .235, r = [.118, .124, .12, .105][i]; wrap([[.24, -.08, z], [.02, -.29, z], [-.26, -.15, z], [-.27, .1, z + .01]], r); }
+  wrap([[.3, .2, -.02], [.16, .33, -.22], [-.06, .3, -.42], [-.19, .22, -.56]], .118);
+  const arm = add(new THREE.CapsuleGeometry(.34, 8, 8, 18).translate(0, 4.2, 0), skin, .16, .16, .3, hand); arm.quaternion.setFromUnitVectors(UP, V(.32, .42, .85).normalize());
+  const band = add(new THREE.TorusGeometry(.38, .06, 8, 28).rotateX(Math.PI / 2).translate(0, .72, 0), std({ color: '#ffc61a', roughness: .6 }), .16, .16, .3, hand); band.quaternion.copy(arm.quaternion);
+  const band2 = add(new THREE.TorusGeometry(.38, .06, 8, 28).rotateX(Math.PI / 2).translate(0, .85, 0), std({ color: '#d8201a', roughness: .6 }), .16, .16, .3, hand); band2.quaternion.copy(arm.quaternion);
+}
+const HALF = 1.25; let lift = 1.7;
+// the slipper
+const slip = new THREE.Group(); { const sole = k => { const h = new THREE.Shape(); h.moveTo(0, 1.5 * k); h.bezierCurveTo(.75 * k, 1.5 * k, .82 * k, .6, .56 * k, -.1); h.bezierCurveTo(.42 * k, -.6, .62 * k, -1.5 * k, 0, -1.5 * k); h.bezierCurveTo(-.62 * k, -1.5 * k, -.42 * k, -.6, -.56 * k, -.1); h.bezierCurveTo(-.82 * k, .6, -.75 * k, 1.5 * k, 0, 1.5 * k); return h; };
+  const blue = std({ color: '#1f5fd0', roughness: .55 }), white = std({ color: '#f6f3e8', roughness: .85 }), ex = { depth: .13, bevelEnabled: false, curveSegments: 24 };
+  add(new THREE.ExtrudeGeometry(sole(1), ex), blue, 0, 0, 0, slip); add(new THREE.ExtrudeGeometry(sole(.95), ex), white, 0, 0, .1, slip);
+  for (const q of [-1, 1]) add(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(V(0, .85, .2), V(q * .42, .55, .75), V(q * .56, -.25, .15)), 20, .085, 10), blue, 0, 0, 0, slip); add(new THREE.SphereGeometry(.13, 14, 10), blue, 0, .85, .24, slip);
+  slip.visible = false; scene.add(slip); }
+
+// ---------- state ----------
+const ARENA = { x: 4.6, z: 2.6 };
+const S = { mode: 'title', lv: 0, cast: [], i: 0, pat: 100, pts: 0, t: 0, targets: [], swing: null, cd: 0, slow: 0, shake: 0, chops: 0, hits: 0, cuts: 0, total: 0, bonus: 0, yaw: 0, timers: [], paused: false, camT: V(0, 0, -.3), zoom: 0 };
+const aim = V(1.5, 0, .5); const save = { open: 0, best: [], at: null, mute: false, vol: {} }, store = () => { try { localStorage.rekado = JSON.stringify(save); } catch {} }; try { save.best[4] = +localStorage.rekadoBest || 0; Object.assign(save, JSON.parse(localStorage.rekado || '{}')); } catch {}   // rekadoBest: the record from when Sinigang was the only dish
+const after = (s, f) => S.timers.push({ s, f });
+
+function spawn(def, fake, from) {
+  const p = makePiece(def.build(), def.s, V(), new THREE.Quaternion());
+  const t = { def, p, fake, pos: from ? from.clone() : V(rnd(-1.5, 1.5), 0, rnd(-1, .6)), v: V(), y: from ? 0 : 7, vy: 0, yaw: 0, tyaw: 0, sta: 1, hp: def.hp || 1, react: -1, flee: V(), sq: 1, sv: 0, roll: 0, dodges: 0, taunt: 0, next: rnd(1.5, 2.5), hop: 0, air: 0 };
+  p.g.rotation.order = 'YXZ'; S.targets.push(t); return t;
+}
+const real = () => S.targets.find(t => !t.fake);
+// how far the body reaches from its centre along direction (nx,nz)
+function reach(t, nx, nz) { const c = Math.cos(t.yaw), s = Math.sin(t.yaw); return Math.hypot(t.def.a * (nx * c - nz * s), t.def.b * (nx * s + nz * c)) * t.def.s; }
+
+// ---------- opening ----------
+const story = makeStory({ scene, cam, add, std, lathe, canvasTex, skin, slip, speak, hush, level, fx, splash, calm, wall: back, done: endStory,
+  cue: n => { if (n === 'knock') fx('knock'); if (n === 'midnight') { snd.story = false; fx('horn'); const [, st] = tally5(); $('hny').innerHTML = `<div class="sign d">Happy New Year!</div><div class="t">★ ${st} of ${DISHES.length * 3} stars</div>`; $('hny').classList.remove('hide'); } if (n === 'plates') $('hny').classList.add('hide'); },
+  chunks: (lv, bowl) => { const out = [], ids = DISHES[lv].cast.filter(id => id !== 'BANGUS'); let fish;   // chop each ingredient for real, then heap the pieces in the bowl
+    for (const id of ids) { const c = CAST.find(q => q.id === id), L = [makePiece(c.build(), c.s * .5, V(), new THREE.Quaternion())]; for (let i = 0; i < 5; i++) { const a = i * 1.1; cutInto(L, L[0].g.position.clone().add(V(rnd(-.12, .12), 0, rnd(-.12, .12))), V(Math.sin(a), 0, Math.cos(a)), 8); } out.push(...L); }
+    out.sort((a, b) => b.r - a.r + rnd(-.1, .1));
+    if (lv === 4) out.push(fish = makePiece(CAST.find(q => q.id === 'BANGUS').build(), .52, V(), new THREE.Quaternion()));   // the fish goes last, whole, on top of a low bed of vegetables
+    const turns = o => Array.from({ length: o === fish ? 1 : 4 }, () => { const q = new THREE.Quaternion().setFromEuler(o === fish ? new THREE.Euler(.35, .15, 0) : new THREE.Euler(rnd(-1.2, 1.2), rnd(0, 6), rnd(-1.2, 1.2))), L = o.parts.flatMap(p => [p.skin.p, p.flesh.p]), P = new Float32Array(L.reduce((n, l) => n + l.length, 0)), e = new THREE.Matrix4().compose(V(), q, V(o.s, o.s, o.s)).elements; let n = 0;
+      for (const l of L) for (let i = 0; i < l.length; i += 3) { const x = l[i] - o.c.x, y = l[i + 1] - o.c.y, z = l[i + 2] - o.c.z; for (let k = 0; k < 3; k++) P[n++] = e[k] * x + e[k + 4] * y + e[k + 8] * z; } return { q, P }; });
+    const kept = heap(out, turns, r => r < .6 ? .06 : r < 1.12 ? .06 + (r - .6) * .69 : .42 + (r - 1.12) * 1.1, 1.22, o => o === fish ? 2 : fish ? .7 : 1.1);
+    for (const o of out) if (kept.includes(o)) { o.g.position.set(...o.at); o.g.quaternion.copy(o.turn.q); o.turn = null; bowl.add(o.g); } else drop(o);
+    const tint = [, '#a8622e', '#dcbf80', '#f6d9a4', '#f4e4c4'][lv], pan = new Map(), cook = m => { if (!pan.has(m)) { const k = m.clone(); k.onBeforeCompile = m.onBeforeCompile; k.customProgramCacheKey = m.customProgramCacheKey; k.color.set(tint); k.roughness = .22; pan.set(m, k); } return pan.get(m); };   // same pieces, simmered in the sauce
+    for (const o of kept) o.g.traverse(m => { if (m.isMesh) m.material = [m.material].flat().map(cook); });
+    return kept.map(o => () => drop(o)); },
+  food: tray => [[0, -1.2, .75, 0], [1, -.05, 1.15, 0], [2, 1.2, .8, 0], [3, 1.35, -.45, .5], [4, -1.35, -.35, 1.1], [5, 0, -.5, .12]].map(([i, x, z, yaw]) => {
+    const o = makePiece(CAST[i].build(), CAST[i].s * .66, V(), new THREE.Quaternion().setFromAxisAngle(UP, yaw)); o.g.position.set(x, .14 + o.rest, z); tray.add(o.g); return () => drop(o); }) });
+const lids = shut => document.body.classList.toggle('shut', shut);
+function startStory() {
+  if (S.mode !== 'title') return; initSound(); snd.story = .1; hush(); S.mode = 'blink'; $('title').classList.add('hide'); lids(true);
+  after(.3, () => { S.targets.forEach(t => drop(t.p)); S.targets = []; potG.visible = false; back.position.z = -3; S.slipT = undefined; S.mode = 'story'; $('story').classList.remove('hide'); story.start(); lids(false); });
+}
+const peek = location.hostname === 'localhost' && new URLSearchParams(location.search).get('ending');   // localhost/?ending=15 or ?ending=11 plays that ending without cooking
+// Nanay's badge and the logo beside a result. Her face says how it went: 0 delighted, 1 pleased, 2 not impressed, 3 slipper in hand
+const brand = m => `<div class="brand" style="--m:${m}"><i role="img" aria-label="Nanay is ${['delighted', 'pleased', 'not impressed', 'holding her tsinelas'][m]}"></i><img src="logo.webp" width="1200" height="666" alt="REKADODGE"></div>`;
+const tally5 = () => { if (peek) return [DISHES.length, peek === '15' ? 15 : 11]; const done = DISHES.map((d, i) => i <= save.open && save.best[i] ? starsOf(i, save.best[i]) : 0); return [done.filter(Boolean).length, done.reduce((a, b) => a + b, 0)]; };
+const night = on => { sun.intensity = on ? 1.7 : 2.7; hemi.intensity = on ? .85 : 1.1; hemi.color.set(on ? '#ffd9a8' : '#ffeccc'); };
+// The Media Noche ending.
+function startEnding() {
+  if (S.mode !== 'title' && S.mode !== 'end') return; initSound(); snd.story = .05; hush(); S.mode = 'blink'; S.timers = []; S.finale = true; $('title').classList.add('hide'); $('end').classList.add('hide'); lids(true);
+  after(.3, () => { clearBoard(); slip.visible = false; potG.visible = false; props.forEach(o => o.g.visible = false); back.position.z = -3; big.visible = false; S.slipT = undefined; night(true); S.mode = 'story'; $('story').classList.remove('hide'); story.startEnding(tally5()[1] === DISHES.length * 3); lids(false); });
+}
+function finale() {
+  const [, st] = tally5(), pts = save.best.reduce((a, b) => a + (b || 0), 0), all = st === DISHES.length * 3;
+  potG.visible = false; $('end').innerHTML = brand(0) + `<div class="card"><h2>The end</h2><p>${all ? 'Every tita on the street has now heard how well you cook.' : 'Nobody will ever call your cooking salty again. Not in this house.'}</p><div class="big">★ ${st}<small> / ${DISHES.length * 3}</small></div><p>${all ? 'A perfect Media Noche!' : 'Get all 15 stars to see the other ending.'}</p>
+  <table><tr><td>Dishes served</td><td>${tally5()[0]} / ${DISHES.length}</td></tr><tr><td>Best scores combined</td><td>${pts.toLocaleString()}</td></tr><tr><td>Music</td><td>Bahay Kubo, folk song</td></tr><tr><td>Titas' entrance</td><td>Panis Ka Na, by YOUNGSTA</td></tr><tr><td>Made for</td><td>App Builders PH Game Jam 2026</td></tr></table>
+  <div class="row"><button id="home">Main menu</button><button id="replay" class="alt">Watch again</button></div></div>`;
+  $('end').classList.remove('hide'); $('home').onclick = home; $('replay').onclick = () => startEnding(); $('home').focus({ preventScroll: true });
+}
+function endStory() {
+  if (S.mode !== 'story') return;
+  if (S.finale) { S.mode = 'blink'; hush(); $('story').classList.add('hide'); $('hny').classList.add('hide'); lids(true);
+    return after(.3, () => { story.stop(); snd.story = S.finale = false; hush(); night(false); potG.visible = big.visible = true; props.forEach(o => o.g.visible = true); back.position.z = 0; slip.scale.setScalar(1); S.mode = 'end'; for (let i = 0; i < 60; i++) camera(.1); finale(); lids(false); }); }
+  S.mode = 'blink'; hush(); $('story').classList.add('hide'); lids(true);
+  after(.3, () => { story.stop(); snd.story = false; potG.visible = true; back.position.z = 0; slip.scale.setScalar(1); startGame(); S.camT.set(0, 0, 0); for (let i = 0; i < 60; i++) camera(.1); lids(false); });
+}
+
+function clearBoard() { mend(); potG.visible = true; [...pieces, ...S.targets.map(t => t.p), ...flying].forEach(drop); pieces.length = flying.length = 0; for (const g of [...stew.children]) drop({ g }); S.targets = [];
+  for (let i = 0; i < SN; i++) scars.setMatrixAt(i, M4.makeScale(0, 0, 0)); scars.instanceMatrix.needsUpdate = true; document.body.classList.remove('cry'); }
+function startGame(lv = 0, at) {   // at: where a saved dish was left
+  S.lv = lv; S.cast = DISHES[lv].cast.map(id => CAST.find(c => c.id === id)); initSound(); clearBoard();
+  Object.assign(S, { mode: 'intro', i: 0, pat: 100, pts: 0, targets: [], timers: [], chops: 0, hits: 0, cuts: 0, total: 0, swing: null, slow: 0, log: [] });
+  if (at) { Object.assign(S, at); refill(); } dress(); S.cried = false;
+  slip.visible = false; $('nsay').classList.remove('on'); $('title').classList.add('hide'); $('end').classList.add('hide'); $('hud').classList.remove('hide'); $('list').classList.remove('hide'); $('pts').textContent = 0; list();
+  const d = DISHES[lv]; $('banner').innerHTML = `<div class="k">Level ${lv + 1} of ${DISHES.length}</div><div class="sign n d">${d.id}</div><div class="t">${d.en}</div><div class="q">“${VOICE['d' + lv].t}”</div>`; $('banner').classList.remove('hide'); $('tag').classList.add('hide'); after(Math.max(2.6, speak('d' + lv) + .3), intro);
+}
+const HEART = '<svg viewBox="0 0 32 30"><path class="o" d="M16 27C5 19 3 14 3 10a6.6 6.6 0 0 1 13-2.200a6.600 6.600 0 0 1 13 2.200c0 4-2 9-13 17z"/><path class="f" d="M16 27C5 19 3 14 3 10a6.6 6.6 0 0 1 13-2.200a6.600 6.600 0 0 1 13 2.200c0 4-2 9-13 17z"/><path class="s" d="M7 11c0-2 1.200-3.400 3-3.600"/></svg>';
+let lives = '';
+function hearts(max, n) { if (lives === max + '/' + n) return; lives = max + '/' + n; const h = $('hearts'); h.innerHTML = Array.from({ length: max }, (_, i) => HEART.replace('<svg', `<svg class="${i < n ? '' : i === n ? 'gone new' : 'gone'}"`)).join(''); h.setAttribute('aria-label', max ? `${n} of ${max} lives left` : ''); }   // boss lives
+const FEEL = ['happy', 'calm', 'annoyed', 'angry', 'furious'], CALM = [80, 58, 36, 18];   // her mood drops a step at each of these
+let felt = 0;
+function feel() { let m = CALM.filter(v => S.pat < v).length; if (m < felt && S.pat < CALM[m] + 3) m = felt; if (m === felt) return;   // +3 so she does not flicker at an edge
+  felt = m; const f = $('face'); $('nanay').dataset.m = m; f.setAttribute('aria-label', 'Nanay is ' + FEEL[m]); f.firstChild.style.backgroundPosition = `${m * 25}% 0, 0 0`; f.classList.remove('jolt'); void f.offsetWidth; f.classList.add('jolt'); }
+function list() { $('list').innerHTML = S.cast.map((c, i) => `<span class="${i < S.i ? 'ok' : i === S.i ? 'on' : ''}" role="img" title="${c.id}" aria-label="${c.id}${i < S.i ? ', done' : i === S.i ? ', now' : ''}"><i style="background-position:${CAST.indexOf(c) / (CAST.length - 1) * 100}% 0"></i></span>`).join(''); }
+function dress() { // choppable clutter at the edges of the board
+  props.forEach(drop); props.length = 0; const X = Math.min(ARENA.x + .4, 5), put = (n, s, x, z, yaw) => props.push(makePiece(PROPS[n](), s, V(x, 1, z), new THREE.Quaternion().setFromAxisAngle(UP, yaw)));
+  put('calamansi', .36, X, -1.5, 0); put('calamansi', .33, X - .7, -2.1, 1); put('calamansi', .34, X + .1, -2.3, 2);
+  put('scallion', .8, -X + .3, 1.9, .5); put('scallion', .8, -X + .7, 2.3, .3); put('siling', .42, X - .5, 2.1, -.6); put('siling', .4, X - .1, 1.6, -1.1);
+}
+function intro() {
+  const d = S.cast[S.i]; S.mode = 'intro'; S.zoom = 0; S.yaw = 0; snd.hot = false;
+  save.at = Object.fromEntries(['lv', 'i', 'pat', 'pts', 'chops', 'hits', 'cuts', 'total', 'log'].map(k => [k, S[k]])); store();
+  list();
+  $('banner').innerHTML = `<div class="k">Ingredient ${S.i + 1} of ${S.cast.length}</div><div class="sign n">${d.id}</div><div class="t">${d.tip}</div>`; $('banner').classList.remove('hide');
+  S.targets = []; const t = spawn(d); speak(d.id);
+  after(1.7, () => { $('banner').classList.add('hide'); $('tag').classList.remove('hide'); S.mode = 'play'; S.t = 0; S.c0 = S.chops; say(t, d.say[0]); });
+}
+let sayT = 0;
+function say(t, txt) { if (t.fake) return; $('say').textContent = txt; $('say').classList.add('on'); sayT = 1.7; fx('taunt'); }
+function nanay(k) { speak(k); $('nsay').textContent = VOICE[k].t; $('nsay').classList.add('on'); after(2.2, () => $('nsay').classList.remove('on')); }
+const proj = V();
+function pop(txt, p, cls = '') { if ($('pops').childElementCount > 9) $('pops').firstChild.remove(); proj.copy(p); proj.y += .8; proj.project(cam); const e = document.createElement('div'); e.className = 'pop ' + cls; e.textContent = txt;
+  e.style.left = clamp((proj.x + 1) * 50, 12, 88) + '%'; e.style.top = clamp((1 - proj.y) * 50, 16, 88) + '%'; e.onanimationend = () => e.remove(); $('pops').append(e); }
+
+// ---------- chopping ----------
+function chop() {
+  if (S.mode === 'story' && !S.paused) return story.next();
+  if (S.paused || S.cd > 0 || (S.mode !== 'play' && S.mode !== 'bonus')) return;
+  S.swing = { t: 0, k: aim.clone(), hit: false }; S.cd = .27; S.chops++; fx('swing');
+  if (S.mode === 'play') S.targets.forEach(t => threaten(t, S.swing.k));
+}
+const bladeDir = () => V(-Math.sin(S.yaw), 0, -Math.cos(S.yaw));
+function threaten(t, k) {
+  const d = bladeDir(), n = V(d.z, 0, -d.x), rel = V().subVectors(t.pos, k), side = rel.dot(n), along = rel.dot(d);
+  if (Math.abs(side) > reach(t, n.x, n.z) + .9 || Math.abs(along) > HALF + reach(t, d.x, d.z) + .4 || t.react > 0) return;
+  const tired = 1 - t.sta;
+  t.react = lerp(.02, .15, tired * tired) + (t.taunt > 0 ? .05 : 0);
+  let sg = Math.abs(side) < .08 ? pick([-1, 1]) : Math.sign(side);
+  const spd = lerp(5, t.def.spd, Math.sqrt(t.sta)), wall = Math.abs(t.pos.x + n.x * sg * 1.6) > ARENA.x || Math.abs(t.pos.z + n.z * sg * 1.6) > ARENA.z;
+  t.leap = wall && t.sta > .3; if (t.leap) sg = -sg;                      // cornered: jump over the blade
+  t.flee.copy(n).multiplyScalar(sg * spd).addScaledVector(d, rnd(-3, 3));
+  t.align = Math.atan2(-d.z, d.x);                                        // long bodies turn parallel to the blade
+  t.sta = Math.max(0, t.sta - (t.leap ? 1.4 : 1) / t.def.dodges);
+}
+function impact() {
+  const k = S.swing.k, d = bladeDir(), n = V(d.z, 0, -d.x);
+  if (S.mode === 'bonus') { bonusCut(k, d); cutProps(k, d); scar(k, S.yaw); S.yaw = pick([0, .75, -.75, .4, -.4, 1.1].filter(y => Math.abs(y - S.yaw) > .3)); return; }
+  if (S.mode !== 'play') return;
+  let struck = null;
+  for (const t of S.targets) { const rel = V().subVectors(t.pos, k); if (t.air > 0 || t.y > 1.1) continue;
+    if (Math.abs(rel.dot(n)) < Math.max(.42, reach(t, n.x, n.z) * .82) && Math.abs(rel.dot(d)) < HALF + reach(t, d.x, d.z) * .6) { struck = t; if (!t.fake) break; } }
+  scar(k, S.yaw); cutProps(k, d);
+  if (!struck && S.swing.smash) return;
+  if (!struck) { fx('miss'); S.shake = Math.max(S.shake, .12); S.pat -= T.missCost; splash(V(k.x, 0, k.z), '#c98040', 5, .6); if (Math.random() < .3) pop(pick(['Missed!', 'So close!', 'Nope!', 'Oops!']), k, 's'); return; }
+  if (struck.fake) { fx('poof'); splash(struck.pos, '#fff6d8', 26, .8); pop('Fake!', struck.pos, 'r'); S.pat -= 3; removeTarget(struck); return; }
+  S.hits++; S.shake = .5; S.slow = .16; fx('hit'); splash(struck.pos, struck.def.juice, 40, 1.2);
+  if (--struck.hp > 0) { pop('Hit!', struck.pos, 'r'); struck.sta = 1; struck.v.copy(n).multiplyScalar(pick([-1, 1]) * 16); struck.vy = 7; struck.y = .1; struck.air = .5; S.pat = Math.min(100, S.pat + 14); say(struck, struck.hp > 1 ? 'Daplis lang \'yan!' : 'Isa na lang ba?'); return; }
+  finish(struck, k, d);
+}
+function removeTarget(t) { drop(t.p); S.targets.splice(S.targets.indexOf(t), 1); }
+function finish(t, k, d) {
+  S.targets.filter(q => q.fake).forEach(q => { splash(q.pos, '#fff6d8', 20); removeTarget(q); });
+  document.body.classList.remove('cry'); const p = t.p; pose(t, 1);
+  const kk = k.clone(), n = V(d.z, 0, -d.x), off = V().subVectors(p.g.position, k).dot(n); kk.addScaledVector(n, off * .35);  // nudge towards a clean first cut
+  p.r *= 1.6; const r = cutPiece(p, kk, d, 3); pieces.push(...(r || [p])); S.targets = [];
+  const quick = Math.max(100, Math.round(1500 - S.t * 28)); S.pts += quick; S.log[S.i] = { id: t.def.id, t: S.t };
+  pop(S.t < 8 ? 'Perfect!' : 'Gotcha!', p.g.position); after(.25, () => pop('+' + quick, p.g.position, 's'));
+  $('tag').classList.add('hide'); $('bonus').classList.remove('hide'); S.mode = 'bonus'; S.bonus = T.bonus; S.rc = 0; S.swing && (S.swing.hit = true); S.zoom = 1; snd.hot = true; tally();
+}
+function tally() { $('bcnt').textContent = `${S.rc} cuts · ${pieces.length} pieces`; }
+function cutInto(L, k, d, cap) { let n = 0; for (const o of [...L]) { if (L.length >= cap) break; const r = cutPiece(o, k, d, HALF); if (r) { L.splice(L.indexOf(o), 1, ...r); n++; } } return n; }
+function bonusCut(k, d) {
+  const n = cutInto(pieces, k, d, T.maxPieces);
+  if (!n) { fx('miss'); S.shake = .1; return; }
+  S.rc += n; S.cuts += n; S.pts += n * 60; fx('cut'); S.shake = .2; splash(k, S.cast[S.i].juice, 6 + n * 3, .9); if (n > 2) pop(n > 5 ? 'Wow!' : 'x' + n, k); tally();
+}
+const cutProps = (k, d) => cutInto(props, k, d, 60);
+function endBonus() {
+  S.mode = 'toss'; S.total += pieces.length; S.pts += pieces.length * 20; $('bonus').classList.add('hide'); S.pat = Math.min(100, S.pat + T.reward); snd.hot = false; S.zoom = 0;
+  [...pieces].sort((a, b) => b.r - a.r).forEach((o, i) => { o.f = -i * .03; o.from = null; o.keep = i < 14;   // the 14 biggest stay in view, the rest sink
+    const a = i * 2.4 + S.i, q = 1.02 * Math.sqrt((i % 14 + .5) / 14); o.slot = V(Math.cos(a) * q, 1.03 + S.i * .035 + rnd(0, .05), Math.sin(a) * q); o.fit = Math.min(.6, .34 / o.r); flying.push(o); }); pieces.length = 0;
+  after(1.7, () => { S.i++; S.i < S.cast.length ? intro() : win(); });
+}
+
+// ---------- endings ----------
+const RANKS = [[2300, 3, 'Nanay Approved', 'The titas say you are ready to get married.'], [1950, 2, 'Fiesta Cook', 'The whole barangay will be calling you.'], [1450, 1, 'Carinderia Ready', 'Not bad. There is still some soup left.'], [0, 1, 'Dishwasher Duty', 'The food is cooked, but you are washing the plates.']];   // points per ingredient, stars
+const starsOf = (lv, pts) => RANKS.find(r => pts >= r[0] * DISHES[lv].cast.length)[1];
+const star = i => peek ? (peek === '15' || !i ? 3 : 2) : i <= save.open && save.best[i] ? starsOf(i, save.best[i]) : 0;
+const chips = () => `<div class="dishes">${DISHES.map((d, i) => `<button data-lv="${i}" ${i > save.open ? 'disabled title="Locked"' : ''} aria-label="${d.id}, ${i > save.open ? 'locked' : star(i) + ' of 3 stars'}" class="${i === S.lv ? 'cur' : ''}"><small>${'★'.repeat(star(i)) + '☆'.repeat(3 - star(i))}</small>${d.id}</button>`).join('')}</div>`;
+const wire = el => el.querySelectorAll('[data-lv]').forEach(b => b.onclick = () => startGame(+b.dataset.lv));
+function panel(h, sub, won) {
+  const rec = won && S.pts > (save.best[S.lv] || 0), next = won && DISHES[S.lv + 1], fin = won && !next; if (rec) save.best[S.lv] = S.pts;
+  if (next) save.open = Math.max(save.open, S.lv + 1); save.at = null; store();
+  potG.visible = false; $('end').innerHTML = brand(won ? 3 - starsOf(S.lv, S.pts) : 3) + `<div class="card"><h2>${h}</h2><p>${sub}</p><div class="big">${S.pts.toLocaleString()}</div><p>${rec ? 'New record!' : 'Your best: ' + (save.best[S.lv] || 0).toLocaleString()}</p>
+  <table><tr><td>Dish</td><td>${DISHES[S.lv].id}</td></tr><tr><td>Ingredients chopped</td><td>${S.i} / ${S.cast.length}</td></tr><tr><td>Total cuts</td><td>${S.cuts}</td></tr><tr><td>Pieces in the pot</td><td>${S.total}</td></tr></table>
+  <div class="row"><button id="again">${next ? 'Next: ' + next.id : fin ? 'Serve Media Noche' : won ? 'Cook again' : 'Try again'}</button><button id="home" class="alt">Main menu</button><button id="share" class="alt">Share</button></div></div>`;
+  $('end').classList.remove('hide'); $('home').onclick = home; $('again').onclick = () => fin ? startEnding() : startGame(next ? S.lv + 1 : S.lv); $('again').focus({ preventScroll: true });
+  $('share').onclick = async e => {
+    const text = `REKADODGE: ${S.pts.toLocaleString()} points cooking ${DISHES[S.lv].id}! ${h}. Can you beat that? #appbuildersphgamejam2026`, data = { title: 'REKADODGE', text }; if (location.protocol === 'https:' && top === self) data.url = location.origin + location.pathname;
+    const pic = await scoreCard(h); if (pic && navigator.canShare?.({ ...data, files: [pic] })) data.files = [pic];
+    try { await navigator.share(data); } catch (x) { if (x.name === 'AbortError') return; try { await navigator.clipboard.writeText(text); e.target.textContent = 'Copied to paste'; } catch { e.target.textContent = 'Could not share'; } }   // no share sheet here: copy instead. AbortError = they closed it
+  };
+}
+// the dish that was left half done, if the save still makes sense
+const left = () => { const a = save.at; return a && a.lv <= save.open && DISHES[a.lv]?.cast[a.i] ? a : null; };
+function refill() { for (let j = 0; j < S.i; j++) { const L = [makePiece(S.cast[j].build(), S.cast[j].s, V(0, 0, 0), new THREE.Quaternion())]; for (const a of [0, 1.57, .8]) cutInto(L, V(rnd(-.1, .1), 0, 0), V(Math.sin(a), 0, Math.cos(a)), 8);   // put back what was already in the pot
+  L.forEach((o, i) => { const a = i * 2.4 + j, q = 1.02 * Math.sqrt((i + .5) / L.length); o.g.position.set(Math.cos(a) * q, 1.03 + j * .035, Math.sin(a) * q); o.g.quaternion.set(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1), 1).normalize(); o.g.scale.setScalar(Math.min(.6, .34 / o.r)); stew.add(o.g); }); } }
+function home() { // back to the title, with what has been cooked so far
+  if (S.paused) pause(false);
+  if (S.mode === 'story') { story.stop(); if (S.finale) night(false); snd.story = S.finale = false; potG.visible = big.visible = true; props.forEach(o => o.g.visible = true); back.position.z = 0; slip.scale.setScalar(1); $('story').classList.add('hide'); $('hny').classList.add('hide'); }
+  for (const k of ['banner', 'hud', 'list', 'tag', 'bonus']) $(k).classList.add('hide'); for (const k of ['say', 'nsay']) $(k).classList.remove('on'); Object.assign(S, { swing: null, zoom: 0, yaw: 0, slow: 0 }); snd.hot = false;
+  clearBoard(); S.timers = []; S.mode = 'title'; hush(); slip.visible = false; $('end').classList.add('hide'); $('title').classList.remove('hide'); decor(); progress(); $('go').focus({ preventScroll: true });
+}
+function progress() {
+  const a = left(); $('go').textContent = a ? `Continue ${DISHES[a.lv].id} (${a.i + 1} of ${DISHES[a.lv].cast.length})` : 'Start cooking'; if (peek) $('go').textContent = `Watch the ${peek === '15' ? '15-star' : 'other'} ending`;
+  const [n, st] = tally5(), seen = save.open === DISHES.length - 1 && save.best[save.open];
+  $('menu').classList.toggle('new', !save.open && !n);   // nothing cooked yet: a phone shows how to play instead of the page
+  $('menu').innerHTML = `<div class="paper"><p>${n} of ${DISHES.length} dishes cooked</p>${chips()}<p class="tot">${st} of ${DISHES.length * 3} stars</p>${seen ? '<button id="again2">Watch the ending</button>' : ''}</div>`; wire($('menu')); if (seen) $('again2').onclick = () => startEnding(); $('menu').querySelector('[data-lv]').onclick = startStory;
+}
+function win() { S.mode = 'end'; hideHud(); fx('win'); after(.7, () => speak('win')); const r = RANKS.find(r => S.pts >= r[0] * S.cast.length), last = S.lv === DISHES.length - 1; panel(r[2], last ? 'Every dish is done, and it is almost midnight.' : r[3], true); }
+function lose() {
+  S.mode = 'dead'; hideHud(); document.body.classList.remove('cry'); snd.hot = false;
+  slip.visible = true; S.slipT = 0;
+  after(.75, () => { fx('slap'); S.shake = 1.2; $('flash').animate([{ opacity: .95 }, { opacity: 0 }], 700); after(.5, () => { fx('sad'); speak('lose'); }); after(.9, () => { S.mode = 'end'; panel('Hit by the tsinelas!', 'Nanay ran out of patience and ordered lechon manok instead.') }); });
+}
+function hideHud() { for (const i of ['hud', 'list', 'tag', 'bonus']) $(i).classList.add('hide'); }
+
+// ---------- target brain ----------
+function pose(t, snap) {
+  const g = t.p.g; g.scale.set(1, 1, 1); g.rotation.set(0, t.yaw, snap ? 0 : -t.roll);
+  g.position.set(t.pos.x, t.p.rest + (snap ? 0 : t.y), t.pos.z);
+  if (!snap) { const q = clamp(t.sq, .5, 1.5); g.scale.set(1 / Math.sqrt(q), q, 1 / Math.sqrt(q)); g.position.y = t.p.rest * q + t.y; }
+}
+function brain(t, dt) {
+  const d = t.def, long = d.a > 1.3;
+  if (t.react > 0 && (t.react -= dt) <= 0) {                              // the escape
+    t.v.copy(t.flee); t.dodges++; t.sv = 7; fx('dodge'); t.taunt = 0;
+    if (t.leap) { t.vy = 10; t.y = .05; t.air = .34; } else if (t.y <= 0) { t.vy = 3.4; t.y = .01; }
+    if (t.sta > T.evade) t.air = Math.max(t.air, T.swing);               // fresh legs: this one is a clean escape
+    if (long) { const m = Math.PI, a = t.align; t.tyaw = a + Math.round((t.yaw - a) / m) * m; t.snap = .3; }
+    if (d.cry && t.dodges % 3 === 2) { document.body.classList.add('cry'); fx('tears'); if (!S.cried) { S.cried = true; speak('cry'); } after(1.6, () => document.body.classList.remove('cry')); }
+    if (d.dash) { splash(t.pos, '#ff8a1a', 8, .6); t.dash = .16; }
+    if (d.clones && !t.fake && S.targets.length < 3 && t.dodges % 4 === 2) { splash(t.pos, '#fff6d8', 24); fx('poof'); for (let i = 0; i < 2; i++) { const c = spawn(d, true, t.pos); c.v.set(rnd(-12, 12), 0, rnd(-9, 9)); c.sta = .7; } }
+  }
+  if (t.dash > 0 && (t.dash -= dt) <= 0 && t.sta > .5) { t.v.set(rnd(-1, 1), 0, rnd(-1, 1)).normalize().multiplyScalar(d.spd * .7); splash(t.pos, '#ff8a1a', 8, .6); }
+  t.air = Math.max(0, t.air - dt); t.snap = Math.max(0, (t.snap || 0) - dt);
+  t.pos.addScaledVector(t.v, dt); t.v.multiplyScalar(Math.exp(-5.2 * dt));
+  const mx = ARENA.x - .3, mz = ARENA.z; if (Math.abs(t.pos.x) > mx) { t.pos.x = clamp(t.pos.x, -mx, mx); t.v.x *= -.5; } if (Math.abs(t.pos.z) > mz) { t.pos.z = clamp(t.pos.z, -mz, mz); t.v.z *= -.5; }
+  if (t.y > 0 || t.vy) { t.vy -= 30 * dt; t.y += t.vy * dt; if (t.y <= 0) { if (t.vy < -9) { S.shake = Math.max(S.shake, .2); fx('miss'); } t.y = t.vy = 0; t.sv = -6; } }
+  t.sv += (1 - t.sq) * 260 * dt; t.sv *= Math.exp(-11 * dt); t.sq += t.sv * dt;
+  if (S.mode === 'play') t.sta = Math.min(1, t.sta + T.regen * dt);
+  // idle: wander, hop, look at the knife, talk trash
+  if ((t.next -= dt) < 0 && t.y <= 0) { t.next = t.sta < .3 ? rnd(1, 1.8) : rnd(.45, 1.2);
+    if (S.mode === 'play' && Math.random() < .28 && sayT <= 0) { say(t, t.sta < .3 ? pick(['Low batt na…', 'Teka, time first!', 'Bumabagal na…']) : pick(d.say)); t.taunt = 1; }
+    else if (t.sta > .3) { t.vy = 4; t.y = .01; t.v.add(V(rnd(-4, 4) - t.pos.x * .5, 0, rnd(-3, 3) - t.pos.z * .6)); if (long) t.tyaw = t.yaw + rnd(-.8, .8); } }
+  if (t.sta < .3) t.sq += Math.sin(S.now * 13) * .012;                     // panting
+  if (d.roll) { t.roll += t.v.x * dt / d.s; const r = Math.round(t.roll / 6.2832) * 6.2832; if (Math.abs(t.v.x) < 2) t.roll = lerp(t.roll, r, 1 - Math.exp(-7 * dt)); }
+  if (!long) t.tyaw = clamp((aim.x - t.pos.x) * .2, -.6, .6);
+  t.yaw = lerp(t.yaw, t.tyaw, 1 - Math.exp(-(t.snap > 0 ? 34 : 5) * dt)); pose(t);
+  for (const o of props) { const q = o.g.position, dx = q.x - t.pos.x, dz = q.z - t.pos.z, m = Math.hypot(dx, dz); if (m < 1 + o.r * .4 && m > .01) { o.v.x += dx / m * 30 * dt; o.v.z += dz / m * 30 * dt; } }
+}
+
+// ---------- loop ----------
+function step(raw) {
+  if (S.paused) return;
+  S.now = (S.now || 0) + raw; S.slow = Math.max(0, S.slow - raw); const dt = raw * (S.slow > 0 ? .15 : 1);
+  for (const t of [...S.timers]) if (S.timers.includes(t) && (t.s -= raw) <= 0) { S.timers.splice(S.timers.indexOf(t), 1); t.f(); }
+  S.cd -= dt; if (sayT > 0 && (sayT -= dt) <= 0) $('say').classList.remove('on');
+  if (S.mode === 'play') { S.t += dt; const was = S.pat; S.pat -= (T.drain + S.i * .12) * DISHES[S.lv].heat * dt;
+    if (was > 60 && S.pat <= 60) nanay('w1'); if (was > 30 && S.pat <= 30) nanay('w2'); if (was > 12 && S.pat <= 12) nanay('w3'); }
+  if (S.mode === 'bonus' && (S.bonus -= dt) <= 0) endBonus();
+  [...S.targets].forEach(t => brain(t, dt));
+  if (S.mode === 'play' && S.pat <= 0) lose();
+  // knife: it glides over whatever stands on the table, stops on the pot rim, and smashes glass and china
+  const under = (k, yaw) => solids.filter(o => !o.broken && [-1.1, -.55, 0, .55, 1.1, 2, 2.5].some(q => Math.hypot(k.x + Math.sin(yaw) * q - o.x, k.z + Math.cos(yaw) * q - o.z) < o.r + .1)), top = (L, m) => L.reduce((h, o) => Math.max(h, o.h), m);
+  const w = S.swing; lift = lerp(lift, top(under(w ? w.k : aim, S.yaw), 1.45) + .25, 1 - Math.exp(-16 * raw)); let y = lift, tilt = .12;
+  if (w) { w.t += dt; const u = w.t / T.swing, hit = under(w.k, S.yaw), low = top(hit.filter(o => o.hard), .06); if (u < 1) y = (tilt = lerp(.12, -.1, u), lerp(lift, low, u * u)) + Math.sin(u * 3.14) * .35; else { if (!w.hit) { for (const o of hit) if (!o.hard) { smash(o); w.smash = true; } w.hit = true; impact(); } const b = clamp((w.t - T.swing - .05) / .13, 0, 1); y = lerp(low, lift, b); tilt = lerp(-.1, .12, b); if (b >= 1) S.swing = null; } }
+  const show = S.mode === 'play' || S.mode === 'bonus' || S.mode === 'intro' || S.mode === 'toss'; knife.visible = show;
+  const tgt = w && w.t < T.swing + .05 ? w.k : aim, f = 1 - Math.exp(-(w ? 60 : 26) * raw); knife.position.x = lerp(knife.position.x, tgt.x, f); knife.position.z = lerp(knife.position.z, tgt.z, f); knife.position.y = y;
+  knife.rotation.set(tilt, lerp(knife.rotation.y, S.yaw, 1 - Math.exp(-22 * raw)), 0, 'YXZ');
+  tickPieces(pieces, dt); tickPieces(props, dt);
+  for (const o of [...flying]) { if ((o.f += dt * 1.6) < 0) continue; o.from ??= o.g.position.clone(); const u = Math.min(1, o.f); const to = o.slot.clone().add(potG.position); o.g.position.lerpVectors(o.from, to, u); o.g.position.y += Math.sin(u * 3.14) * 3; o.g.rotation.x += dt * 9; o.g.scale.setScalar(lerp(1, o.fit, u)); if (u >= 1) { fx('plop'); splash(V(to.x, 1.1, to.z), '#e8a040', 3, .5); if (o.keep) { o.g.position.copy(o.slot); o.g.traverse(m => m.castShadow = false); stew.add(o.g); } else drop(o); flying.splice(flying.indexOf(o), 1); } }
+  for (let i = 0; i < JN; i++) { const j = jp[i]; if (j.t <= 0) continue; j.t -= dt; j.v.y -= 20 * dt; j.p.addScaledVector(j.v, dt); if (j.p.y < .02) { j.p.y = .02; j.v.set(0, 0, 0); } const s = j.t <= 0 ? 0 : j.s * Math.min(1, j.t * 3); juice.setMatrixAt(i, M4.makeScale(s, j.v.y ? s : s * .3, s).setPosition(j.p)); } juice.instanceMatrix.needsUpdate = true;
+  if (slip.visible && S.slipT !== undefined) { S.slipT += raw / .75; const u = Math.min(1, S.slipT); slip.position.lerpVectors(V(2.6, 2.2, -4.4), cam.position.clone().addScaledVector(cam.getWorldDirection(V()), 3.4), u * u); slip.rotation.set(u * 14, u * 5, 0); if (u >= 1) { slip.quaternion.copy(cam.quaternion); slip.rotateZ(.4); if (S.mode === 'end') slip.visible = false; } }
+  stew.rotation.y += raw * .06; stew.position.y = Math.sin(S.now * 1.6) * .015;
+  if (S.mode === 'story' || (S.mode === 'blink' && back.position.z)) story.tick(raw); else camera(raw); hud();
+}
+const cp = V(), ct = V(), look = V(0, 1, -2);
+function camera(dt) {
+  const tall = clamp(1.15 - cam.aspect, 0, .65), title = S.mode === 'title' || S.mode === 'end' || S.mode === 'blink', t = real();
+  if (title) { cp.set(Math.sin((S.now || 0) * .25) * .7, 5.6 + tall * 3, 9 + tall * 5); ct.set(0, 1, -1.6); }
+  else { const f = S.zoom && pieces.length ? pieces[0].g.position : t ? t.pos : V(); S.camT.lerp(V(f.x * .22, 0, f.z * .15), 1 - Math.exp(-4 * dt)); const z = S.zoom ? .86 : 1;
+    cp.set(S.camT.x + aim.x * .05, (8.4 + tall * 4.6) * z, (6.9 + tall * 1.6) * z); ct.set(S.camT.x + (S.zoom ? f.x * .3 : 0), 0, -.25 + S.camT.z); }
+  const k = 1 - Math.exp(-3.5 * dt); cam.position.lerp(cp, k); look.lerp(ct, k); S.shake *= Math.exp(-7 * dt);
+  cam.lookAt(look); if (!calm) { cam.rotateZ(rnd(-1, 1) * S.shake * .03); cam.rotateX(rnd(-1, 1) * S.shake * .035); } cam.updateMatrixWorld();
+}
+let shown = 0;
+function hud() {
+  if (['title', 'end', 'story', 'blink'].includes(S.mode)) return;
+  $('pat').style.transform = `scaleX(${clamp(S.pat / 100, 0, 1)})`; $('nanay').classList.toggle('low', S.pat < 18); feel();
+  if (shown !== S.pts) { shown = Math.abs(S.pts - shown) < 12 ? S.pts : Math.round(lerp(shown, S.pts, .18)); $('pts').textContent = shown.toLocaleString(); }
+  if (S.mode === 'bonus') $('btime').style.transform = `scaleX(${clamp(S.bonus / T.bonus, 0, 1)})`;
+  const t = real(); if (t) { proj.set(t.pos.x, t.p.rest * 2 + t.y + .25, t.pos.z).project(cam); $('tag').style.transform = `translate(${clamp((proj.x + 1) / 2 * innerWidth, 116, innerWidth - 116)}px,${Math.max(150, (1 - proj.y) / 2 * innerHeight - (t.def.hp ? 48 : 14))}px)`; $('sta').style.transform = `scaleX(${t.sta})`; $('sta').style.background = t.sta < .3 ? '#ff5a45' : '#5fd13c'; hearts(t.def.hp || 0, t.hp); }
+}
+let res = 1, slowT = 0, frames = 0;   // res drops when the device can't keep up
+function resize() {
+  const w = innerWidth || 1, h = innerHeight || 1; cam.aspect = w / h; cam.fov = cam.aspect < .8 ? 58 : 50; cam.updateProjectionMatrix();
+  gl.setPixelRatio(Math.max(.85, Math.min(devicePixelRatio, 2) * res)); gl.setSize(w, h, false); ARENA.x = clamp(cam.aspect * 3.9, 2.3, 4.7); ARENA.z = cam.aspect < .8 ? 3.1 : 2.5; POT.x = -ARENA.x * .98; potG.position.x = POT.x;
+}
+addEventListener('resize', resize); resize();
+
+// ---------- input ----------
+const ray = new THREE.Raycaster(), board = new THREE.Plane(UP, -.3), m2 = new THREE.Vector2();
+function point(e) { m2.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2); ray.setFromCamera(m2, cam); if (ray.ray.intersectPlane(board, proj)) aim.set(clamp(proj.x, -ARENA.x - 1, ARENA.x + 1.9), 0, clamp(proj.z, -ARENA.z - 1, ARENA.z + 1)); }
+gl.domElement.addEventListener('pointermove', point);
+gl.domElement.addEventListener('pointerdown', e => { e.preventDefault(); window.focus();   // preventDefault also blocks focus, and inside a frame (claude.ai, itch.io) no focus means no keyboard
+  if (S.paused) return pause(false); point(e); chop(); });
+gl.domElement.addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('keydown', e => { if (e.target.type === 'range' && e.key !== 'Escape') return; const m = { ArrowLeft: [-.45, 0], ArrowRight: [.45, 0], ArrowUp: [0, -.45], ArrowDown: [0, .45] }[e.key];
+  if (m) { aim.x = clamp(aim.x + m[0], -ARENA.x, ARENA.x); aim.z = clamp(aim.z + m[1], -ARENA.z, ARENA.z); }
+  else if (e.code === 'Space' && document.activeElement.tagName !== 'BUTTON') { e.preventDefault(); chop(); } else if (e.repeat) return; else if (e.key === 'Escape' || e.code === 'KeyP') pause(!S.paused); else if (e.code === 'KeyM') toggleMute(); });
+const ICON = { on: '<path d="M3 7v6h4l5 5V2L7 7zM14 6v8a4 4 0 000-8z"/>', off: '<path d="M3 7v6h4l5 5V2L7 7zM14 7l5 6 1-1-5-6zM19 6l-5 6 1 1 5-6z"/>', pause: '<path d="M4 3h4v14H4zM12 3h4v14h-4z"/>' };
+$('score').insertAdjacentHTML('beforeend', `<div id="btns" style="justify-content:flex-end;margin-top:8px"><button id="mute" aria-label="Sound"><svg viewBox="0 0 20 20">${ICON.on}</svg></button><button id="pause" aria-label="Pause"><svg viewBox="0 0 20 20">${ICON.pause}</svg></button></div>`);
+function toggleMute() { mute(!snd.muted); $('mute').firstChild.innerHTML = snd.muted ? ICON.off : ICON.on; $('mute').blur(); save.mute = snd.muted; store(); speaker(); }
+// music from the moment the page opens. Browsers keep a page silent until its first click, tap or key, so it tries at once and again at each of those
+const heard = () => awake() && !snd.muted, speaker = snd.wake = () => { const b = $('spk'), on = heard(); b.firstChild.innerHTML = on ? ICON.on : ICON.off; b.setAttribute('aria-label', on ? 'Turn sound off' : 'Turn sound on'); b.classList.toggle('ask', !on && !snd.muted); };
+const wake = e => { if (!S.paused && !awake() && !$('spk').contains(e?.target)) initSound(); };
+for (const k of ['pointerdown', 'pointerup', 'keydown']) addEventListener(k, wake, true);
+$('spk').onclick = () => { if (heard()) return toggleMute(); if (snd.muted) toggleMute(); initSound(); };
+let keep = '';
+// volume sliders on the pause screen
+const KNOBS = { music: 'Music', fx: 'Effects', voice: 'Voices' }, MIXER = `<div id="mixer">${Object.entries(KNOBS).map(([k, n]) => `<div data-k="${k}"><button class="alt"></button><label for="v-${k}">${n}</label><input type="range" id="v-${k}" min="0" max="100" step="5"><output></output></div>`).join('')}</div>`;
+let quiet = 0; const was = {};
+function mixer() { for (const row of $('mixer').children) { const k = row.dataset.k, [btn, , bar, num] = row.children;
+  const draw = () => { const v = Math.round(snd.vol[k] * 100); bar.value = v; bar.style.setProperty('--v', v + '%'); num.textContent = v ? v + '%' : 'Off'; btn.innerHTML = `<svg viewBox="0 0 20 20">${v ? ICON.on : ICON.off}</svg>`; btn.setAttribute('aria-label', `Turn ${KNOBS[k].toLowerCase()} ${v ? 'off' : 'on'}`); row.classList.toggle('off', !v); };
+  const set = v => { if (v && snd.muted) toggleMute(); volume(k, v); save.vol[k] = v; draw(); };
+  const hear = () => { store(); suspend(false); clearTimeout(quiet); quiet = setTimeout(() => S.paused && suspend(true), 2200); if (snd.vol[k]) k === 'fx' ? setTimeout(() => fx('cut'), 60) : k === 'voice' && speak('BAWANG'); };   // sound is asleep while paused: wake it for a sample
+  bar.oninput = () => set(bar.value / 100); bar.onchange = hear; btn.onclick = () => { if (snd.vol[k]) was[k] = snd.vol[k]; set(snd.vol[k] ? 0 : was[k] || 1); hear(); }; draw(); } }
+function pause(p) { if (S.mode === 'title' || S.mode === 'end' || S.mode === 'blink' || p === S.paused) return; S.paused = p; clearTimeout(quiet); suspend(p); const b = $('banner'); if (p) { keep = b.innerHTML; b.innerHTML = '<div class="sign n">PAUSED</div><div class="t">Click or press Esc to resume</div>' + MIXER + '<div class="row"><button id="resume">Resume</button><button id="quit" class="alt">Main menu</button></div>'; b.classList.remove('hide'); $('resume').onclick = () => pause(false); $('quit').onclick = home; mixer(); } else if (S.mode === 'intro') b.innerHTML = keep; else b.classList.add('hide'); }
+$('mute').onclick = toggleMute; $('pause').onclick = () => { pause(!S.paused); $('pause').blur(); }; $('go').onclick = () => peek ? startEnding() : left() ? startGame(left().lv, left()) : save.open ? startGame(save.open) : startStory(); progress(); $('skip').onclick = endStory; if (save.mute) toggleMute(); for (const k in KNOBS) { const v = save.vol?.[k]; if (v >= 0 && v <= 1) volume(k, v); } speaker(); wake(); new Image().src = 'portrait.webp';   // ready before the first result card
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); if (!S.paused) suspend(document.hidden); });   // no music from a tab nobody is looking at
+
+// ---------- go ----------
+function decor() { [[0, -1.9, .9], [1, 1.9, 1], [2, -.1, .2]].forEach(([i, x, z]) => { const t = spawn(CAST[i], false, V(x * Math.min(1, ARENA.x / 3), 0, z)); t.home = 1; }); }
+dress(); decor();
+cam.position.set(0, 5.6, 9);
+{ // compile every ingredient's shaders up front so no round starts with a hitch
+  const g = CAST.slice(3).map(c => makePiece(c.build(), 1, V(), new THREE.Quaternion())); gl.compile(scene, cam); g.forEach(drop); }
+let last = 0;
+gl.setAnimationLoop(t => { const real = (t - last) / 1000 || .016, dt = Math.min(.05, real); last = t;
+  if (real < .2) { slowT += real; if (++frames === 60) { if (t > 4000 && slowT > 1.4 && Math.min(devicePixelRatio, 2) * res > 1) { res -= .17; resize(); } slowT = frames = 0; } }
+  step(dt); gl.render(scene, cam); });
+// the picture that goes with a shared score: the kitchen behind a big number (Facebook drops plain text, so the score has to be in the image)
+function scoreCard(h) {
+  potG.visible = true; gl.render(scene, cam); potG.visible = false; const c = document.createElement('canvas'), g = c.getContext('2d'), w = c.width = c.height = 1080, src = gl.domElement, q = Math.max(w / src.width, w / src.height);
+  g.drawImage(src, (w - src.width * q) / 2, (w - src.height * q) / 2, src.width * q, src.height * q); g.fillStyle = 'rgba(43,16,20,.72)'; g.fillRect(0, 0, w, w); g.textAlign = 'center';
+  const line = (t, y, size, color, font = 'Londrina') => { g.fillStyle = color; do g.font = `${font === 'Londrina' ? '' : '700 '}${size}px ${font}, sans-serif`; while (g.measureText(t).width > 960 && (size -= 4) > 20); g.fillText(t, w / 2, y); };
+  const n = RANKS.find(r => r[2] === h)?.[1] || 0; const logo = $('logo'); if (logo.naturalWidth) g.drawImage(logo, 210, 28, 660, 660 * logo.naturalHeight / logo.naturalWidth); line(h.toUpperCase(), 470, 64, '#ffffff'); line(S.pts.toLocaleString(), 680, 200, '#ffffff'); line(`points cooking ${DISHES[S.lv].id}`, 760, 52, '#ffe9b8', 'Grandstander'); line('★'.repeat(n) + '☆'.repeat(3 - n), 890, 110, '#ffc61a'); line('Can you beat that?', 1000, 52, '#ffffff', 'Grandstander');
+  return new Promise(r => c.toBlob(b => r(b && new File([b], 'rekado-score.png', { type: 'image/png' })), 'image/png'));
+}
+window.REKADO = { finish: win, scene, cam, S, T, CAST, DISHES, save, stew, home, startEnding, aim, chop, step, real, startGame, startStory, story, knife, render: () => gl.render(scene, cam) };   // for bots and debugging
