@@ -1,6 +1,6 @@
 // Films director.js by playing the real game one frame at a time, picture and sound in step.
 // node record.mjs out.mp4            needs Chrome, ffmpeg and puppeteer-core (set PUPPETEER to its folder if it is not installed here)
-// PREVIEW=15 node record.mjs dir     only every 15th frame, as pictures in dir
+// PREVIEW=15 node record.mjs dir     only every 15th frame, as pictures in dir. PART=fail or PART=lesson: just that part
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { spawnSync } from 'node:child_process'; import { createRequire } from 'node:module';
 const here = import.meta.dirname, GAME = process.env.GAME || path.join(here, '../rekado'), out = process.argv[2] || 'trailer.mp4', every = +process.env.PREVIEW || 1, JOBS = +process.env.JOBS || 4, W = 540, H = 675, F = 30;
 const puppeteer = createRequire(import.meta.url)(process.env.PUPPETEER || 'puppeteer-core');
@@ -10,10 +10,10 @@ const PATCH = {
     ['new (window.AudioContext || window.webkitAudioContext)()', 'window.__ac()'], ['talking?.stop()', 'talking?.stop(ac.currentTime)'], ['s.start();', 's.start(s.at = ac.currentTime);'],
     ['s.onended = () => talking === s && hush();', 'setTimeout(() => talking === s && hush(), s.buffer.duration * 1000);'],
     ['ears.getFloatTimeDomainData(wave);', '{ const d = talking.buffer?.getChannelData(0), o = (ac.currentTime - talking.at) * ac.sampleRate | 0; for (let i = 0; i < 512; i++) wave[i] = d?.[o + i] || 0; }'],
-    ['if (!ac) return guess;', 'if (!ac || window.__ff) return guess;'], ['fx = n => ac &&', 'fx = window.__fx = n => ac && !window.__ff &&']]) + '\nwindow.__say = speak; window.__clips = () => Object.keys(VOICE).every(k => clips[k]);',
+    ['if (!ac) return guess;', 'if (!ac || window.__ff) return guess;'], ['fx = n => ac &&', 'fx = window.__fx = n => ac && !window.__ff &&']]) + '\nwindow.__say = speak; window.__load = async (k, url) => { clips[k] = await ac.decodeAudioData(await (await fetch(url)).arrayBuffer()); VOICE[k] = { s: clips[k].duration, d: "" }; };\nwindow.__clips = () => Object.keys(VOICE).every(k => clips[k]);',
   'game.js': s => swap(s, [['window.REKADO = {', 'window.REKADO = { pieces, intro,']]),
 };
-const server = http.createServer((q, r) => { const n = decodeURIComponent(q.url.split('?')[0].slice(1)) || 'index.html', f = n === 'director.js' ? path.join(here, n) : path.join(GAME, n); if (!fs.existsSync(f)) return r.writeHead(404).end();
+const server = http.createServer((q, r) => { const n = decodeURIComponent(q.url.split('?')[0].slice(1)) || 'index.html', f = ['director.js', 'tita-manok.mp3'].includes(n) ? path.join(here, n) : path.join(GAME, n); if (!fs.existsSync(f)) return r.writeHead(404).end();
   r.writeHead(200, { 'content-type': { js: 'text/javascript', html: 'text/html' }[n.split('.').pop()] || 'application/octet-stream' }); r.end(PATCH[n] ? PATCH[n](fs.readFileSync(f, 'utf8')) : fs.readFileSync(f)); }).listen(0);
 const url = `http://localhost:${server.address().port}/`;
 function clock(F) {   // the page's time only moves when we say so
@@ -31,7 +31,7 @@ async function job(j) {
   const b = await puppeteer.launch({ executablePath: CHROME, headless: true, protocolTimeout: 120000, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio', '--hide-scrollbars'] }), p = await b.newPage();
   p.on('pageerror', e => console.error('page error', e.message ?? e)); p.on('console', m => m.type() === 'error' && console.error('console', m.text()));
   await p.setViewport({ width: W, height: H, deviceScaleFactor: 2, hasTouch: false }); await p.evaluateOnNewDocument(clock, F); await p.goto(url, { waitUntil: 'networkidle0' });
-  await p.evaluate(async () => { const m = new MessageChannel(), nap = () => new Promise(r => { m.port1.onmessage = r; m.port2.postMessage(0); }); window.__fx; const { initSound } = await import('./sound.js'); initSound(); while (!window.__clips()) await nap(); await document.fonts.ready; await Promise.all(['logo.webp', 'portrait.webp', 'moods.png', 'icons.png'].map(s => { const i = new Image(); i.src = s; return i.decode(); })); for (let i = 0; i < 3; i++) window.__tick(); const { film } = await import('./director.js'); window.__film = film(); });
+  await p.evaluate(async part => { const m = new MessageChannel(), nap = () => new Promise(r => { m.port1.onmessage = r; m.port2.postMessage(0); }); window.__fx; const { initSound } = await import('./sound.js'); initSound(); while (!window.__clips()) await nap(); await window.__load('manok', 'tita-manok.mp3'); await document.fonts.ready; await Promise.all(['logo.webp', 'portrait.webp', 'moods.png', 'icons.png'].map(s => { const i = new Image(); i.src = s; return i.decode(); })); for (let i = 0; i < 3; i++) window.__tick(); window.__film = (await import('./director.js'))[part](); }, process.env.PART || 'film');
   let n = 0; const marks = [];
   for (; ; n++) { if (n > 74 * F) throw Error('the film never ends');
     const r = await p.evaluate(() => { const c0 = document.getElementById('cap').textContent; const d = window.__film.next().done; if (!d) window.__tick(); return { d, c: document.getElementById('cap').textContent !== c0 ? document.getElementById('cap').textContent : '', m: window.REKADO.S.mode }; });
