@@ -1,6 +1,7 @@
 // Nanay, sculpted in code after photos of someone who agreed to it. Units: her head is about 2 tall, y = 0 is the table top.
 import * as THREE from './three.min.js';
 import { paint, glc as c } from './food.js';
+import { bake } from './bake.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), { smoothstep, lerp } = THREE.MathUtils;
 const bell = (x, y, cx, cy, sx, sy) => Math.exp(-(((x - cx) / sx) ** 2) - (((y - cy) / sy) ** 2));
 const seg = (x, y, ax, ay, bx, by) => { const t = THREE.MathUtils.clamp(((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2), 0, 1); return Math.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay)); };
@@ -32,15 +33,18 @@ function surface(us, vs, fn) {
   for (let j = 0; j < vs.length - 1; j++) for (let i = 0; i < w - 1; i++) { const a = j * w + i, b = a + w; I.push(a, b, a + 1, b, b + 1, a + 1); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(I); g.computeVertexNormals();
   const N = g.attributes.normal; for (let j = 0; j < vs.length; j++) { const a = j * w, b = a + w - 1, n = V().fromBufferAttribute(N, a).add(V().fromBufferAttribute(N, b)).normalize(); N.setXYZ(a, n.x, n.y, n.z); N.setXYZ(b, n.x, n.y, n.z); }
-  return g;
+  const far = []; for (let j = 0; j < vs.length - 1; j += 3) for (let i = 0; i < w - 1; i += 3) { const a = j * w + i, b = Math.min(j + 3, vs.length - 1) * w + i, x = Math.min(3, w - 1 - i); far.push(a, b, a + x, b, b + x, a + x); }
+  return shade(g, I, far);
 }
+// a shadow needs no detail: the index holds the full shape and behind it a rough one that only the shadow draws
+function shade(g, I, far) { const n = I.length; for (const i of far) I.push(i); g.setIndex(I); g.setDrawRange(0, n); g.userData.far = [n, far.length]; return g; }
 const even = n => Array.from({ length: n + 1 }, (_, i) => i / n);
 // paint() plus a procedural height map, and optionally moving vertices
 function skinny(dye, bump, rough, uniforms = {}, move = '') {
   const m = paint(dye, rough), base = m.onBeforeCompile;
   m.onBeforeCompile = s => { base(s); Object.assign(s.uniforms, uniforms);
     const decl = Object.keys(uniforms).map(k => `uniform float ${k};`).join('');
-    s.vertexShader = s.vertexShader.replace('varying vec3 vO;', 'varying vec3 vO;' + decl).replace('vO=position;', 'vO=position;' + move);
+    s.vertexShader = s.vertexShader.replace('varying vec3 vO;', 'varying vec3 vO;' + decl).replace('vO=raw;', 'vO=raw;' + move);
     s.fragmentShader = s.fragmentShader.replace('vec3 dye(', `${decl}float bump(vec3 p){${bump.includes('return') ? bump : 'return ' + bump + ';'}}vec3 dye(`).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       {float h=bump(vO);vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition),r1=cross(sy,normal),r2=cross(normal,sx);float dt=dot(sx,r1);normal=normalize(abs(dt)*normal-sign(dt)*(dFdx(h)*r1+dFdy(h)*r2));}`)
       .replace('#include <opaque_fragment>', 'float rim=pow(1.-saturate(dot(normal,normalize(vViewPosition))),3.);outgoingLight+=diffuseColor.rgb*vec3(.42,.2,.12)*rim;\n#include <opaque_fragment>'); };   // a little light bleeding through the edges
@@ -97,7 +101,7 @@ export function makeNanay({ add, std, canvasTex }, W = {}) {
   const eyes = [-1, 1].map(s => { const g = new THREE.Group(); const R = .178; let z = 0; for (let a = 0; a < 1; a += .005) { const p = sk(a, 1.418); if (p.x <= .35) z = p.z; } g.position.set(s * .35, .145, z - .1); head.add(g);
     const b = add(new THREE.SphereGeometry(R, 32, 24), white, 0, 0, 0, g), lid = (r) => new THREE.SphereGeometry(r, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2);
     const up = add(lid(R * 1.075), lidM, 0, 0, 0, g), lo = add(lid(R * 1.06), lidM, 0, 0, 0, g);
-    const lash = add(new THREE.TorusGeometry(R * 1.08, .0085, 6, 30, Math.PI).rotateX(Math.PI / 2), dark, 0, 0, 0, up);
+    const lash = add(new THREE.TorusGeometry(R * 1.08, .0085, 6, 30, Math.PI).rotateX(Math.PI / 2), dark, 0, 0, 0, up, false);
     const hairs = (par, n, len, y, curve) => { for (let i = 0; i < n; i++) { const u = i / (n - 1), a = lerp(.32, 2.82, u), oute = s > 0 ? 1 - u : u, l = len * (.6 + .6 * oute) * (.88 + .24 * ((i * 7) % 5) / 4), d = V(Math.cos(a), 0, Math.sin(a)), p = d.clone().multiplyScalar(R * 1.07), dir = V(d.x * .8 + s * .3 * oute, 0, d.z);
       const cv = new THREE.QuadraticBezierCurve3(p, p.clone().addScaledVector(dir, l * .7), p.clone().addScaledVector(dir, l).add(V(0, y * l * curve, 0))), t = new THREE.TubeGeometry(cv, 6, .004, 4), P = t.attributes.position; for (let j = 0; j <= 6; j++) { const c0 = cv.getPointAt(j / 6), k = 1 - j / 6 * .85; for (let q = 0; q < 5; q++) { const o = j * 5 + q; P.setXYZ(o, c0.x + (P.getX(o) - c0.x) * k, c0.y + (P.getY(o) - c0.y) * k, c0.z + (P.getZ(o) - c0.z) * k); } } add(t, dark, 0, 0, 0, par, false); } };
     hairs(up, 26, .036, 1, .6); hairs(lo, 13, .012, 1, .4);
@@ -106,24 +110,24 @@ export function makeNanay({ add, std, canvasTex }, W = {}) {
   // ---- ears and gold hoops
   const skin = skinny(`${TONE}return k;`, PORES, .55), gold = std({ color: '#e8b23a', metalness: .95, roughness: .22 });
   for (const s of [-1, 1]) { const e = new THREE.Group(); e.position.set(s * .75, -.06, -.06); e.rotation.set(.12, s * -.45, s * -.1); head.add(e);
-    ball(skin, 0, 0, 0, .05, .2, .125, e); add(new THREE.TorusGeometry(.125, .03, 10, 30).scale(.82, 1.4, 1).rotateY(Math.PI / 2), skin, s * .035, .01, .0, e); ball(skin, s * .02, -.17, .03, .045, .07, .06, e); add(new THREE.TorusGeometry(.085, .014, 10, 30), gold, s * .05, -.31, .04, e); }
+    ball(skin, 0, 0, 0, .05, .2, .125, e); add(new THREE.TorusGeometry(.125, .03, 10, 30).scale(.82, 1.4, 1).rotateY(Math.PI / 2), skin, s * .035, .01, .0, e); ball(skin, s * .02, -.17, .03, .045, .07, .06, e); add(new THREE.TorusGeometry(.085, .014, 10, 30), gold, s * .05, -.31, .04, e, false); }
 
   // ---- long wavy red hair, parted at the side, under a band of satin rosettes
   const strand = (bg, lo, hi) => canvasTex(512, 64, g => { g.fillStyle = bg; g.fillRect(0, 0, 512, 64); for (let i = 0; i < 1100; i++) { g.globalAlpha = .08 + Math.random() * .26; g.fillStyle = Math.random() < .5 ? lo : hi; g.fillRect(Math.random() * 512, 0, .5 + Math.random() * 1.8, 64); } });
   const hairTex = strand(...(W.hair || ['#cf1228', '#a00a1c', '#ea2c40'])), bumpTex = strand('#888', '#222', '#eee'); const hairM = std({ map: hairTex, bumpMap: bumpTex, bumpScale: .45, roughness: .42, side: 2 });
-  const cap = surface(even(W.hair ? 200 : 84), even(W.hair ? 130 : 46), (u, v) => { const a = (u - .5) * 2 * Math.PI, t = Math.max(.0001, v * Math.PI * .84), p = skull(a, t, true), f = Math.cos(a), line = f > 0 ? lerp(-.35, .93, smoothstep(f, .2, .8)) : lerp(-.35, -.8, smoothstep(-f, 0, .5));
+  const cap = surface(even(W.hair ? 128 : 84), even(W.hair ? 84 : 46), (u, v) => { const a = (u - .5) * 2 * Math.PI, t = Math.max(.0001, v * Math.PI * .84), p = skull(a, t, true), f = Math.cos(a), line = f > 0 ? lerp(-.35, .93, smoothstep(f, .2, .8)) : lerp(-.35, -.8, smoothstep(-f, 0, .5));
     const o = smoothstep(p.y, line - .02, line + .16); return p.multiplyScalar(lerp(.8, 1.1, o ** .5)); });
   const tile = (g, k) => { const t = g.attributes.uv; for (let i = 0; i < t.count; i++) t.setX(i, t.getX(i) * k); return g; }; add(tile(cap, 10), hairM, 0, 0, 0, head);
   // hundreds of fine strands blended between guide curves; most are swept over one shoulder and wind into ringlets
-  const P = [], C = [], NR = [], UV = [], I = [], rnd = (a, b) => a + Math.random() * (b - a), O = V(0, -.3, -.1);
+  const P = [], C = [], NR = [], UV = [], I = [], F = [], rnd = (a, b) => a + Math.random() * (b - a), O = V(0, -.3, -.1);
   function hair(guides, curls, n, w) { for (let i = 0; i < n; i++) {
     const g = rnd(0, guides.length - 1.001), k = g | 0, f = g - k, jit = V(rnd(-.05, .05), rnd(0, .035), rnd(-.05, .05)), cl = curls.length ? curls[Math.min(curls.length - 1, (g + rnd(-.3, .3)) / guides.length * curls.length | 0)] ?? curls[0] : null, ph = rnd(-.85, .85), off = rnd(.45, 1.15), end = rnd(.86, 1), wd = w * rnd(.6, 1.25), tone = rnd(.72, 1.18);
-    const cv = new THREE.CatmullRomCurve3(guides[k].map((p, m) => V(...p).lerp(V(...guides[k + 1][m]), f).addScaledVector(jit, m ? 1 : .4))), L = 32, A = 5, pt = []; const cc = cl && new THREE.CatmullRomCurve3(cl.p.map(p => V(...p)));
-    for (let m = 0; m <= L; m++) { const v = m / L * end, p = cv.getPoint(v); if (cl) { const b = smoothstep(v, .42, .7), q = v * cl.turns * 6.283 + cl.ph + ph, R = cl.r * off * (.35 + .65 * smoothstep(v, .5, .8)) * (1 - .35 * smoothstep(v, .88, 1)); p.lerp(cc.getPoint(v).add(V(Math.cos(q) * R, 0, Math.sin(q) * R)), b); } pt.push(p); }
-    const base = P.length / 3; for (let m = 0; m <= L; m++) { const p = pt[m], T = V().subVectors(pt[Math.min(L, m + 1)], pt[Math.max(0, m - 1)]).normalize(), out = p.clone().sub(O).setY(0).normalize(), side = V().crossVectors(T, out).normalize(); out.crossVectors(side, T); const v = m / L, z = wd * Math.min(1, v * 6 + .35) * (1 - .92 * smoothstep(v, .8, 1));
+    const cv = new THREE.CatmullRomCurve3(guides[k].map((p, m) => V(...p).lerp(V(...guides[k + 1][m]), f).addScaledVector(jit, m ? 1 : .4))), L = cl ? 22 : 13, A = 4, pt = [], step = m => cl ? m < 7 ? m / 7 * .42 : .42 + (m - 7) / (L - 7) * .58 : m / L; const cc = cl && new THREE.CatmullRomCurve3(cl.p.map(p => V(...p)));
+    for (let m = 0; m <= L; m++) { const v = step(m) * end, p = cv.getPoint(v); if (cl) { const b = smoothstep(v, .42, .7), q = v * cl.turns * 6.283 + cl.ph + ph, R = cl.r * off * (.35 + .65 * smoothstep(v, .5, .8)) * (1 - .35 * smoothstep(v, .88, 1)); p.lerp(cc.getPoint(v).add(V(Math.cos(q) * R, 0, Math.sin(q) * R)), b); } pt.push(p); }
+    const base = P.length / 3; for (let m = 0; m <= L; m++) { const p = pt[m], T = V().subVectors(pt[Math.min(L, m + 1)], pt[Math.max(0, m - 1)]).normalize(), out = p.clone().sub(O).setY(0).normalize(), side = V().crossVectors(T, out).normalize(); out.crossVectors(side, T); const v = step(m), z = wd * Math.min(1, v * 6 + .35) * (1 - .92 * smoothstep(v, .8, 1));
       for (let q = 0; q < A; q++) { const a = q / A * 6.283, c0 = Math.cos(a), s0 = Math.sin(a); P.push(p.x + (side.x * c0 + out.x * s0 * .45) * z, p.y + (side.y * c0 + out.y * s0 * .45) * z, p.z + (side.z * c0 + out.z * s0 * .45) * z);
         NR.push(side.x * c0 * .6 + out.x * s0, side.y * c0 * .6 + out.y * s0, side.z * c0 * .6 + out.z * s0); const d = tone * (.82 + .18 * smoothstep(v, 0, .2)); C.push(d, d * .96, d); UV.push(q / A * .11 + i * .37, v);
-        if (m < L) { const x = base + m * A + q, y = base + m * A + (q + 1) % A; I.push(x, x + A, y, y, x + A, y + A); } } } } }
+        if (m < L) { const x = base + m * A + q, y = base + m * A + (q + 1) % A; I.push(x, x + A, y, y, x + A, y + A); if (m % 2 === 0 && q < 2) { const e = base + Math.min(m + 2, L) * A + q; F.push(x, e, x + 2, x + 2, e, e + 2); } } } } } }
   if (W.hair) {   // a blunt bob parted in the middle; under a head wrap it is cut shorter
     const half = [
       [[0, 1.08, .42], [.34, .98, .78], [.73, .52, .8], [.94, -.1, .64], [1, -.6, .54], [1, -1, .52], [.94, -1.28, .56], [.88, -1.4, .62]],
@@ -152,7 +156,7 @@ export function makeNanay({ add, std, canvasTex }, W = {}) {
     [[.05, 1.1, -.32], [.36, .98, -.62], [.76, .4, -.78], [.86, -.2, -.78], [.8, -.75, -.8], [.66, -1.25, -.9], [.5, -1.8, -1.02], [.4, -2.5, -1.1]],
     [[.03, 1.06, -.4], [.02, .92, -.84], [.1, .35, -1.02], [.14, -.3, -.98], [.1, -.8, -.94], [.05, -1.3, -.98], [0, -1.8, -1.04], [0, -2.5, -1.1]]], [], 300, .055);
   }
-  { const g = new THREE.BufferGeometry(); for (const [k, a, n] of [['position', P, 3], ['normal', NR, 3], ['color', C, 3], ['uv', UV, 2]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, n)); g.setIndex(I); add(g, std({ map: hairTex, color: '#ffe4e4', bumpMap: bumpTex, bumpScale: .5, vertexColors: true, roughness: .34, side: 2 }), 0, 0, 0, head); }
+  { const g = new THREE.BufferGeometry(); for (const [k, a, n] of [['position', P, 3], ['normal', NR, 3], ['color', C, 3], ['uv', UV, 2]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, n)); add(shade(g, I, F), std({ map: hairTex, color: '#ffe4e4', bumpMap: bumpTex, bumpScale: .5, vertexColors: true, roughness: .34, side: 2 }), 0, 0, 0, head); }
 
   // headband: gathered white satin, tallest on top
   if (W.wrap) {
@@ -162,8 +166,8 @@ export function makeNanay({ add, std, canvasTex }, W = {}) {
   }
   if (!W.hair) {
   const satin = std({ color: '#eee8f1', roughness: .34, side: 2 });
-  const puffs = [0, 1.7, 3.1, 4.6].map(e => surface(even(44), even(26), (u, v) => { const a = u * 6.2832, t = Math.max(.001, v * Math.PI), pl = Math.abs(Math.sin(a * 2.5 + e + 1.1 * Math.sin(t * 2 + e))), q = 1 - .3 * (1 - pl) ** 3 * Math.sin(t) + .1 * Math.sin(a + e * 3) * Math.sin(t); return V(Math.sin(t) * Math.sin(a) * q, Math.cos(t) * .8 * (1 - .35 * Math.exp(-((Math.sin(t) / .3) ** 2))), Math.sin(t) * Math.cos(a) * q * .85); }));   // cushions pinched along their seams
-  for (let i = -6; i < 7; i++) { const a = i * .232, big = Math.exp(-((i / 3.4) ** 2)), z = .32 - Math.abs(a) * .12; for (let k = 0; k < 2; k++) { const o = add(puffs[(i * 3 + k + 60) % 4], satin, Math.sin(a + (k - .5) * .1) * (1.12 + .05 * big), .06 + Math.cos(a + (k - .5) * .1) * (1.19 + .09 * big), z + (k - .5) * .1, head); o.scale.set(.15 + .055 * big, .13 + .06 * big, .15 + .05 * big); o.rotation.set((k - .5) * 1.1, i * .9 + k * 1.6, -a + (k - .5) * .9); } }
+  const puffs = [0, 1.7, 3.1, 4.6].map(e => surface(even(36), even(18), (u, v) => { const a = u * 6.2832, t = Math.max(.001, v * Math.PI), pl = Math.abs(Math.sin(a * 2.5 + e + 1.1 * Math.sin(t * 2 + e))), q = 1 - .3 * (1 - pl) ** 3 * Math.sin(t) + .1 * Math.sin(a + e * 3) * Math.sin(t); return V(Math.sin(t) * Math.sin(a) * q, Math.cos(t) * .8 * (1 - .35 * Math.exp(-((Math.sin(t) / .3) ** 2))), Math.sin(t) * Math.cos(a) * q * .85); }));   // cushions pinched along their seams
+  for (let i = -6; i < 7; i++) { const a = i * .232, big = Math.exp(-((i / 3.4) ** 2)), z = .32 - Math.abs(a) * .12; for (let k = 0; k < 2; k++) { const o = add(puffs[(i * 3 + k + 60) % 4], satin, Math.sin(a + (k - .5) * .1) * (1.12 + .05 * big), .06 + Math.cos(a + (k - .5) * .1) * (1.19 + .09 * big), z + (k - .5) * .1, head); o.scale.set(.15 + .055 * big, .13 + .06 * big, .15 + .05 * big); o.rotation.set((k - .5) * 1.1, i * .9 + k * 1.6, -a + (k - .5) * .9); o.castShadow = false; } }
   const bandC = new THREE.CatmullRomCurve3(Array.from({ length: 15 }, (_, i) => { const a = (i - 7) * .215; return V(Math.sin(a) * 1.07, .06 + Math.cos(a) * 1.13, .28 - Math.abs(a) * .12); })); add(new THREE.TubeGeometry(bandC, 50, .085, 10), std({ color: '#17131a', roughness: .5 }), 0, 0, 0, head);
   }
 
@@ -184,11 +188,11 @@ export function makeNanay({ add, std, canvasTex }, W = {}) {
   // ---- arms and hands with fingers
   const nail = std({ color: '#a8243a', roughness: .2 });
   function hand(s) { const g = new THREE.Group(), joints = []; ball(skin, 0, .2, 0, .17, .24, .085, g); ball(skin, s * -.1, .14, .04, .085, .15, .08, g);
-    const finger = (x, y, len, r, rz, th) => { let par = new THREE.Group(); par.position.set(x, y, 0); par.rotation.z = rz; g.add(par); for (let i = 0; i < 3 - th; i++) { const l = len * [1, .68, .52][i], rr = r * (1 - i * .1); const j = new THREE.Group(); if (i) j.position.y = len * [1, 1, .68][i]; par.add(j); joints.push([j, th]); add(new THREE.CapsuleGeometry(rr, l, 5, 12).translate(0, l / 2, 0), skin, 0, 0, 0, j); if (i === 2 - th) ball(nail, 0, l * .92, -rr * .72, rr * .62, rr * .95, rr * .35, j); par = j; } };
+    const finger = (x, y, len, r, rz, th) => { let par = new THREE.Group(); par.position.set(x, y, 0); par.rotation.z = rz; g.add(par); for (let i = 0; i < 3 - th; i++) { const l = len * [1, .68, .52][i], rr = r * (1 - i * .1); const j = new THREE.Group(); if (i) j.position.y = len * [1, 1, .68][i]; par.add(j); joints.push([j, th]); add(new THREE.CapsuleGeometry(rr, l, 5, 12).translate(0, l / 2, 0), skin, 0, 0, 0, j); if (i === 2 - th) ball(nail, 0, l * .92, -rr * .72, rr * .62, rr * .95, rr * .35, j).castShadow = false; par = j; } };
     [[-.12, .4, .15, .042], [-.04, .43, .17, .044], [.04, .42, .16, .043], [.115, .38, .125, .037]].forEach(([x, y, l, r], i) => finger(x * -s * -1, y, l, r, x * -.5, 0)); finger(s * -.15, .16, .15, .048, s * .75, 1); N.add(g);
-    return { g, curl: k => joints.forEach(([j, th]) => j.rotation.x = k * (th ? .35 : 1)) }; }
+    return { g, joints: joints.map(([j]) => j), curl: k => joints.forEach(([j, th]) => j.rotation.x = k * (th ? .35 : 1)) }; }
   const sleeve = W.sleeve ? paint(W.sleeve, .8) : skin, limb = (r0, r1, m0 = skin) => { const m = add(surface(even(24), even(14), (u, v) => { const a = u * 2 * Math.PI, r = lerp(r0, r1, smoothstep(v, 0, 1)); return V(Math.sin(a) * r, .5 - v, Math.cos(a) * r); }), m0, 0, 0, 0, N); return m; };   // y = .5 end is the start of the limb
-  const arms = [-1, 1].map(s => ({ s, up: limb(.47, .34, sleeve), lo: limb(.35, .18), el: ball(skin, 0, 0, 0, .345, .345, .345, N), wr: ball(skin, 0, 0, 0, .18, .18, .16, N), cap: ball(W.cap ? paint(`return ${c(W.cap)};`, .8) : skin, 0, 0, 0, ...Array(3).fill(W.cap ? .5 : .472), N), hand: hand(s), at: V(s * 1.8, 1, .6), sh: V(), curl: .4 }));
+  const arms = [-1, 1].map(s => ({ s, up: limb(.47, .34, sleeve), lo: limb(.35, .18), el: ball(skin, 0, 0, 0, .345, .345, .345, N), wr: ball(skin, 0, 0, 0, .18, .18, .16, N), cap: ball(W.cap ? std({ color: W.cap, roughness: .8 }) : skin, 0, 0, 0, ...Array(3).fill(W.cap ? .5 : .472), N), hand: hand(s), at: V(s * 1.8, 1, .6), sh: V(), curl: .4 }));
   const down = V(0, -1, 0), tmp = V(), X = V(1, 0, 0), span = (m, a, b, len) => { const d = tmp.subVectors(b, a), l = d.length(); d.divideScalar(l || 1); m.quaternion.setFromUnitVectors(down, d); m.scale.y = len ?? l; m.position.copy(a).addScaledVector(d, (len ?? l) / 2); };
   // a closed hand modelled around the slipper's heel, in the slipper's own space, so nothing can poke through the sole
   const grip = new THREE.Group(); ball(skin, 0, -1.02, -.21, .4, .42, .17, grip); ball(skin, 0, -1.44, -.17, .27, .25, .2, grip);
@@ -199,6 +203,8 @@ export function makeNanay({ add, std, canvasTex }, W = {}) {
   const fist = new THREE.Group(); ball(skin, -.19, -.58, -.03, .13, .21, .11, fist); ball(skin, -.3, -.6, -.04, .13, .16, .11, fist);
   [[-.75, .044], [-.655, .05], [-.555, .052], [-.455, .05]].forEach(([y, r]) => wrap([[-.27, y, .02], [-.16, y, .1], [0, y + .01, .105], [.1, y + .015, .04], [.07, y + .015, -.07], [-.05, y + .01, -.1]], r, fist));
   wrap([[-.24, -.5, -.02], [-.17, -.4, .05], [-.07, -.34, .085], [.02, -.27, .08]], .052, fist);
+  bake(N, [B, head, ...eyes.flatMap(e => [e.b, e.up, e.lo]), ...arms.flatMap(a => [a.up, a.lo, a.el, a.wr, a.cap, a.hand.g, ...a.hand.joints])]); bake(grip); bake(fist);
+  N.traverse(m => { const g = m.geometry, f = g?.userData.far, n = f?.[0]; if (f) { m.onBeforeShadow = () => g.setDrawRange(...f); m.onAfterShadow = () => g.setDrawRange(0, n); } });
   let smooth = 0;
   return { N, arms, grip, fist, FIST: V(-.4, -.62, -.05),
     // mood -1..1, loud 0..1, at[] = wrist targets in N space, out[] = how far elbows stick out, curl[] = finger curl, twist[] = wrist roll

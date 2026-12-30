@@ -4,6 +4,7 @@ import { VOICE } from './voice.js';
 import { makeNanay } from './nanay.js';
 import { makeFeast } from './feast.js';
 import { glc } from './food.js';
+import { bake } from './bake.js';
 // One beat per line. p phone up, n Nanay has walked in, d bilao put down, g bilao pushed to you, s slipper out, m mood (-1 angry .. 1 happy)
 const BEATS = [
   { v: 's1', p: 1, n: 0, d: 0, g: 0, s: 0, m: -.4, look: 'phone' },
@@ -51,7 +52,7 @@ export function makeStory({ scene, cam, add, std, lathe, canvasTex, skin, slip, 
   // doorway with a strip curtain
   const door = new THREE.Group(); door.position.set(9.4, 0, -8.1); root.add(door);
   add(new THREE.BoxGeometry(5, 11, .1), std({ color: '#a87a38' }), 0, 2.6, 0, door, false); add(new THREE.BoxGeometry(4.3, 10.4, .1), std({ color: '#2b1712' }), 0, 2.5, .05, door, false);
-  const strips = Array.from({ length: 11 }, (_, i) => add(new THREE.BoxGeometry(.34, 9.6, .05).translate(0, -4.8, 0), std({ color: ['#ffc61a', '#d8201a', '#fff4d8', '#1d8a80'][i % 4], roughness: .7 }), -2 + i * .4, 7.6, .16 + i % 2 * .07, door, false));
+  const cloth = ['#ffc61a', '#d8201a', '#fff4d8', '#1d8a80'].map(color => std({ color, roughness: .7 })), strips = Array.from({ length: 11 }, (_, i) => add(new THREE.BoxGeometry(.34, 9.6, .05).translate(0, -4.8, 0), cloth[i % 4], -2 + i * .4, 7.6, .16 + i % 2 * .07, door, false));
 
   const { N, arms, grip, fist, FIST, pose } = makeNanay({ add, std, canvasTex }); root.add(N); slip.add(grip); grip.visible = false;
   const titas = TITAS.map(w => makeNanay({ add, std, canvasTex }, w)); for (const q of titas) { q.N.visible = q.grip.visible = false; root.add(q.N); }
@@ -78,6 +79,7 @@ export function makeStory({ scene, cam, add, std, lathe, canvasTex, skin, slip, 
   const thumb = new THREE.Group(); thumb.position.set(.3, -.84, -.12); phone.add(thumb); digit([[0, 0, 0], [.21, .2, .08], [.2, .42, .22], [.07, .6, .26], [-.05, .7, .258]], .1, thumb);
   add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(.3, -.72, -.2), V(.44, -1.15, -.24), V(.7, -2, -.34), V(1.15, -3.6, -.5)]), 30, .22, 18), skin, 0, 0, 0, phone);
   for (const [t, c] of [[-1.13, '#ffc61a'], [-1.25, '#d8201a']]) { const o = add(new THREE.TorusGeometry(.245, .045, 10, 32).rotateX(Math.PI / 2), std({ color: c, roughness: .6 }), .44 - (t + 1.15) * .3, t, -.24, phone); o.rotation.z = .28; }
+  bake(phone, [thumb]);
 
   const feast = makeFeast({ add, std, lathe, canvasTex, chunks, root, wall }), CLEAR = { k: 0, c: 0, f: 0, w: 0, gi: 0, ba: 0, sq: 0, da: 0, sw: 0 }; feast.spoon.add(fist);
   let list = BEATS, fin = false, pop = 0, ajar = 0, side = 0;
@@ -90,7 +92,7 @@ export function makeStory({ scene, cam, add, std, lathe, canvasTex, skin, slip, 
     const sw = key('sw'), da = key('da'), bar = (beatT - .27) * Math.PI * 85 / 60, sq = key('sq'), f = key('f'), ss = THREE.MathUtils.smoothstep, lerp = THREE.MathUtils.lerp;
     titas.forEach((q, i) => {
       const a = A[i ? 'gi' : 'ba'], walk = a < 1 && a > 0 || !i && sw > 0 && sw < 1 ? 1 : 0, talk = b.tita === i || b.tita === 2 ? loud * (b.dance ? .25 + .75 * Math.abs(Math.sin(bar * 2 + i * .5)) : 1) : 0, inn = i ? 1 : 0, si = i ? 1 : -1, sway = Math.sin(t * 8 + i);
-      q.N.visible = a > .01; feast.shadows[i].visible = !q.N.visible; if (!q.N.visible) return;
+      q.N.visible = a > .3; feast.shadows[i].visible = !q.N.visible; if (!q.N.visible) return;
       q.N.position.set(i ? lerp(9.4, 4.6 + sq * .4, ss(a, .3, 1)) : lerp(lerp(9.4, 8.95 - sq * .55, ss(a, .3, 1)), -4.6, sw), Math.abs(sway) * (.2 * walk + .1 * f) + talk * .05 + da * Math.abs(Math.sin(bar)) * .22, lerp(-9.9, -6.3, ss(a, 0, .5)) + (i ? .5 * sq : -2.4 * Math.sin(sw * Math.PI)));   // Tita Baby slips behind the others at the countdown, so Nanay is in the middle for the New Year
       q.N.rotation.set(0, b.look === 'duo' ? -.35 * walk * (1 - ss(a, .7, 1))  : i ? -.45 : lerp(-.45, .45, sw), sway * .09 * walk - si * sq * .07 + da * Math.sin(bar + i * Math.PI) * .07); q.N.rotation.y += da * Math.sin(bar / 2) * .3;
       const hip = s => V(s * 1.9, 1.2, 1.05), at = []; at[inn] = V(si * 1.3, 1.35, 1.5); at[1 - inn] = hip(-si).lerp(V(-si * 2, 2.6 + talk * .5, 1.5), talk ? 1 : 0);
@@ -127,9 +129,10 @@ export function makeStory({ scene, cam, add, std, lathe, canvasTex, skin, slip, 
     look.lerp(want, 1 - Math.exp(-4.5 * dt)); cam.lookAt(look); cam.updateMatrixWorld(); phone.visible = false;
   }
   return {
-    startEnding(perfect) { list = ENDING(perfect); fin = true; Object.assign(A, { p: 0, n: 1, d: 1, g: 1, s: 0, m: .7, ...CLEAR }); t = 0; look.set(0, 1, -3); root.visible = true; tray.visible = false; slip.visible = false; feast.table.position.z = -3.9; feast.table.scale.setScalar(cam.aspect < 1.5 ? .7 : 1); feast.start(cam.aspect < 1.5); fill.intensity = 1.3; beat(0); },
-    start() { list = BEATS; fin = false; tray.visible = true; Object.assign(A, { p: 1, n: 0, d: 0, g: 0, s: 0, m: 0, ...CLEAR }); t = 0; look.set(0, 1.5, 1); root.visible = true; fill.intensity = 1.5; items = food(tray); slip.visible = false; beat(0); },
-    stop() { root.visible = grip.visible = false; arms[0].hand.g.visible = true; near = 0; fill.intensity = 0; fill.color.set('#ffe9dc'); if (fin) feast.stop(); ajar = side = 0; for (const q of titas) q.N.visible = false; strips.forEach((o, k) => o.position.x = -2 + k * .4); slip.visible = false; items.forEach(o => o()); items = []; },
+    root, cook: all => feast.cook(all),
+    startEnding(perfect) { list = ENDING(perfect); fin = true; Object.assign(A, { p: 0, n: 1, d: 1, g: 1, s: 0, m: .7, ...CLEAR }); t = 0; look.set(0, 1, -3); root.visible = true; scene.add(root); tray.visible = false; slip.visible = false; feast.table.position.z = -3.9; feast.table.scale.setScalar(cam.aspect < 1.5 ? .7 : 1); feast.start(cam.aspect < 1.5); fill.intensity = 1.3; beat(0); },
+    start() { list = BEATS; fin = false; scene.add(root); tray.visible = true; Object.assign(A, { p: 1, n: 0, d: 0, g: 0, s: 0, m: 0, ...CLEAR }); t = 0; look.set(0, 1.5, 1); root.visible = true; fill.intensity = 1.5; items = food(tray); slip.visible = false; beat(0); },
+    stop() { root.removeFromParent(); root.visible = grip.visible = false; arms[0].hand.g.visible = true; near = 0; fill.intensity = 0; fill.color.set('#ffe9dc'); if (fin) feast.stop(); ajar = side = 0; for (const q of titas) q.N.visible = false; strips.forEach((o, k) => o.position.x = -2 + k * .4); slip.visible = false; items.forEach(o => o()); items = []; },
     next() { if (beatT > .35 && i < list.length) i + 1 < list.length ? beat(i + 1) : (i++, done()); },
     tick(dt) {
       if (!root.visible) return; t += dt; beatT += dt; const b = list[Math.min(i, list.length - 1)], mine = b.v === 's6' || b.who === 'You', loud = mine ? 0 : level();   // your own lines must not move her mouth

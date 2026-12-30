@@ -1,5 +1,6 @@
 // Everything the Media Noche ending adds to the kitchen: the five dishes, the clock, the window with fireworks, the titas, the dirty plates.
 import * as THREE from './three.min.js';
+import { bake } from './bake.js';
 export function makeFeast({ add, std, lathe, canvasTex, chunks, root, wall }) {
   const V = (x, y, z) => new THREE.Vector3(x, y, z), rnd = (a, b) => a + Math.random() * (b - a), ell = new THREE.SphereGeometry(1, 24, 16);
   const ball = (m, x, y, z, a, b, c, par) => { const o = add(ell, m, x, y, z, par); o.scale.set(a, b, c); return o; };
@@ -38,6 +39,19 @@ export function makeFeast({ add, std, lathe, canvasTex, chunks, root, wall }) {
     g2.globalCompositeOperation = 'lighter'; for (const b of bursts) { b.t += dt; const u = Math.min(1, b.t / 1.3), r = b.r * (1 - (1 - u) ** 3); g2.fillStyle = b.c; for (let i = 0; i < 42; i++) { const a = i * 2.4, q = r * (.35 + .65 * ((i * 7) % 10) / 9); for (let j = 0; j < 3; j++) { g2.globalAlpha = (1 - u) * (1 - j * .3); const s = 3.4 - j; g2.fillRect(b.x + Math.cos(a) * q * (1 - j * .1), b.y + Math.sin(a) * q * (1 - j * .1) + u * u * 26, s, s); } } } bursts = bursts.filter(b => b.t < 1.3);
     g2.globalCompositeOperation = 'source-over'; g2.globalAlpha = 1; g2.fillStyle = '#120a1c'; [[0, 60, 70], [66, 92, 50], [120, 50, 84], [200, 80, 60], [258, 58, 70]].forEach(([x, h, w]) => { g2.beginPath(); g2.moveTo(x - 6, H - h); g2.lineTo(x + w / 2, H - h - 26); g2.lineTo(x + w + 6, H - h); g2.lineTo(x + w, H); g2.lineTo(x, H); g2.fill(); }); g2.fillStyle = '#ffc861'; [[24, 36], [84, 62], [146, 28], [224, 50], [282, 32]].forEach(([x, y]) => g2.fillRect(x, H - y, 13, 15)); sky.needsUpdate = true; return lit; }
 
+  // New Year's Eve: star lanterns and strings of paper flags under the roof
+  const fiesta = new THREE.Group(), lamps = []; wall.add(fiesta);
+  const halo = canvasTex(128, 128, g => { const q = g.createRadialGradient(64, 64, 4, 64, 64, 64); q.addColorStop(0, '#ffdf9acc'); q.addColorStop(.4, '#ffb84a55'); q.addColorStop(1, '#ffb84a00'); g.fillStyle = q; g.fillRect(0, 0, 128, 128); });
+  for (const [x, y, z, r, a, b] of [[13.3, 5.9, -3.4, 1.2, '#ffd23a', '#e8431f'], [15.2, 7.1, .4, .85, '#8fe0a0', '#13756c'], [-9.4, 4.75, -3.6, .95, '#ffd23a', '#e8431f']]) { const g = new THREE.Group(), p = [], c = [], at = k => [Math.sin(k * Math.PI / 5) * r * (k % 2 ? .44 : 1), Math.cos(k * Math.PI / 5) * r * (k % 2 ? .44 : 1), 0]; g.position.set(x, y + 2.4, z); fiesta.add(g); lamps.push(g);
+    for (const s of [1, -1]) for (let i = 0; i < 10; i++) { p.push(0, 0, s * r * .34, ...at(i), ...at(i + 1)); const k = new THREE.Color(i % 2 ? a : b); for (let j = 0; j < 3; j++) c.push(k.r, k.g, k.b); }
+    const s = new THREE.BufferGeometry(); s.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); s.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); add(s, new THREE.MeshBasicMaterial({ vertexColors: true, side: 2, toneMapped: false }), 0, -2.4, 0, g, false);
+    const gold = std({ color: '#ffd23a', emissive: '#b87a10', roughness: .5 }); add(new THREE.TorusGeometry(r * 1.02, .05, 8, 40), gold, 0, -2.4, 0, g, false); add(new THREE.CylinderGeometry(.02, .02, 2.4 - r, 6), gold, 0, -(2.4 - r) / 2, 0, g, false);
+    const tail = [b, '#fff6d8', a].map(color => new THREE.MeshBasicMaterial({ color, side: 2 })); for (const q of [-1, 1]) for (let i = 0; i < 3; i++) add(new THREE.ConeGeometry(r * (.2 - i * .04), r * .34, 10, 1, true), tail[i], q * r * .59, -2.4 - r * (.98 + i * .26), 0, g, false);
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: halo, blending: 2, depthWrite: false })); glow.position.set(0, -2.4, -.3); glow.scale.setScalar(r * 5.5); g.add(glow); }
+  const flag = new THREE.CircleGeometry(.36, 3).rotateZ(-Math.PI / 2).scale(1, 1.3, 1).translate(0, -.24, 0), paint = ['#e8281e', '#ffd23a', '#1c9a8c', '#fff6d8', '#f58a1f', '#3f9f3a'].map(c => new THREE.Color(c)), hang = new THREE.Object3D();
+  for (const [a, b, sag] of [[[-16.8, 9.2, .6], [16.8, 9.4, -3.4], 1.3], [[-16.8, 9.3, -3.6], [16.8, 9.3, 1.4], 1.2], [[2, 9.9, -4.2], [16.8, 8.6, 5], .9]]) { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), mid = A.clone().lerp(B, .5); mid.y -= sag * 2; const curve = new THREE.QuadraticBezierCurve3(A, mid, B), n = Math.round(A.distanceTo(B) / .74), m = new THREE.InstancedMesh(flag, std({ side: 2, roughness: .9, emissive: '#fff', emissiveIntensity: .06 }), n);
+    for (let i = 0; i < n; i++) { curve.getPoint((i + .5) / n, hang.position); hang.rotation.set(rnd(-.25, .25), -Math.atan2(b[2] - a[2], b[0] - a[0]), rnd(-.12, .12)); hang.updateMatrix(); m.setMatrixAt(i, hang.matrix); m.setColorAt(i, paint[i % 6]); } m.frustumCulled = false; fiesta.add(m); add(new THREE.TubeGeometry(curve, 40, .022, 5), std({ color: '#e8d5a8' }), 0, 0, 0, fiesta, false); }
+
   // the titas: silhouettes against the bright street, behind the strip curtain
   const titas = new THREE.Group(); titas.position.set(9.4, 0, -7.985); root.add(titas); const dark = new THREE.MeshBasicMaterial({ color: '#2a1024' }), dim = new THREE.MeshBasicMaterial({ color: '#43203a' });
   const glow = add(new THREE.PlaneGeometry(4.3, 7.7), new THREE.MeshBasicMaterial({ color: '#ffb650' }), 0, 3.8, 0, titas, false);
@@ -54,11 +68,14 @@ export function makeFeast({ add, std, lathe, canvasTex, chunks, root, wall }) {
   for (let i = 0; i < 15; i++) { const p = add(plate, white, Math.sin(i * 2.1) * .07, i * .105, Math.cos(i * 1.7) * .06, pile); p.rotation.set(Math.sin(i * 3) * .04, i, Math.cos(i * 2) * .05); p.scale.setScalar(.86 - i * .012); if (i % 2 || i > 12) { const a = i * 1.9; ball(smear[i % 3], Math.sin(a) * .5, .12 + i * .105, Math.cos(a) * .5, .24, .05, .16, pile); } }
   add(new THREE.CapsuleGeometry(.03, .9, 4, 8).rotateZ(1.35), steel, .25, 1.74, .1, pile); add(new THREE.CapsuleGeometry(.03, .9, 4, 8).rotateZ(-1.2), steel, -.2, 1.73, -.15, pile);
 
-  let food = []; const show = on => { for (const g of [table, clock, win, titas, spoon, pile]) g.visible = on; }; show(false);
+  bake(table, table.children.slice()); bake(clock, hands); bake(win); bake(fiesta, lamps); bake(titas, [...T.flatMap(q => [q.g, q.head]), fan, bag]); bake(spoon); bake(pile);
+  const work = (function* () { for (const b of bowls) yield* chunks(b.lv, b.g); })(), show = on => { for (const g of [table, clock, win, titas, spoon, pile, fiesta]) g.visible = on; }; show(false);
   return { table, titas, shadows: T.map(q => q.g), spoon, pile, paintSky,
-    start(tall) { show(true); for (const g of table.children) { const [x, z] = g.userData[+tall]; g.position.set(x, 0, z); g.rotation.y = x > 2 ? 2.8 : 0; } bursts = []; food = bowls.flatMap(({ g, lv }) => chunks(lv, g)); },
-    stop() { show(false); food.forEach(f => f()); food = []; },
+    cook(all) { do var done = work.next().done; while (all && !done); return done; },   // fills the bowls, one step per call or all at once. They stay full, so the ending never has to wait for them again
+    start(tall) { show(true); for (const g of table.children) { const [x, z] = g.userData[+tall]; g.position.set(x, 0, z); g.rotation.y = x > 2 ? 2.8 : 0; } bursts = []; this.cook(true); },
+    stop() { show(false); },
     tick(t, near, talk) { // near 0..1 = how close to midnight, talk = which tita is speaking
+      lamps.forEach((g, i) => { g.rotation.z = Math.sin(t * 1.3 + i * 2) * .05; });
       hands[0].rotation.z = -(near - 1) * .02; hands[1].rotation.z = (1 - near) * .42; hands[2].rotation.z = -Math.floor(t) / 30 * Math.PI;
       T.forEach((q, i) => { const on = talk === i; q.g.position.y = Math.abs(Math.sin(t * (on ? 9 : 2.2) + i)) * (on ? .14 : .03); q.head.rotation.z = Math.sin(t * (on ? 8 : 1.6) + i) * (on ? .12 : .05); }); fan.rotation.z = Math.sin(t * 9) * .22; bag.rotation.z = Math.sin(t * 3) * .1; },
   };

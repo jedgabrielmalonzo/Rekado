@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <title>REKADODGE: Lumalaban ang Sahog</title>
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
 <meta name="claude:search" content="A first-person 3D cooking action game set in a Filipino kitchen. The player clicks or taps to chop runaway ingredients that dodge the knife, tires them out, then slices them freely in a timed bonus round after a voiced opening scene where Nanay hands over the job, before she loses patience and throws a slipper. Bright jeepney-sign look, Taglish text. Also: fish chopping game, kitchen game, arcade clicker.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="description" content="Chop the ingredients before the slipper flies. An entry for App Builders PH Game Jam 2026.">
@@ -61,6 +63,8 @@ button:focus-visible{outline:4px solid #fff;outline-offset:3px}
 #hearts path{stroke-linejoin:round;stroke-linecap:round}#hearts .o{fill:var(--ink);stroke:var(--ink);stroke-width:7}#hearts .f{fill:#ff2f3f;stroke:#fff;stroke-width:2.5}#hearts .s{fill:none;stroke:#fff;stroke-width:2.6}
 #hearts .gone .f{fill:#4a2a22;stroke:#b79a86}#hearts .gone .s{display:none}#hearts .new{animation:facepop .45s}
 .pop{position:absolute;font:400 34px/1 Londrina;color:var(--yel);-webkit-text-stroke:7px var(--ink);paint-order:stroke fill;white-space:nowrap;animation:pop .8s forwards;transform:translate(-50%,-50%)}
+/* two ingredients knock into each other on the opening screen */
+.pop.bonk{font-size:25px;line-height:96px;width:132px;text-align:center;color:var(--red);-webkit-text-stroke:5px #fff6d8;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 88'%3E%3Cpath d='M60 7L68 20L85 10L83 25L102 23L94 35L116 39L98 47L112 58L89 58L96 73L77 66L72 80L60 69L48 80L42 68L23 74L29 59L8 58L25 47L8 39L25 35L14 22L35 24L34 8L52 20z' fill='%23ffc61a' stroke='%232a0f0a' stroke-width='4' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat}
 .pop.s{font-size:20px;-webkit-text-stroke-width:5px;color:var(--cream)}.pop.r{color:#ff5a45}
 @keyframes pop{0%{transform:translate(-50%,-50%) scale(.3) rotate(-9deg)}18%{transform:translate(-50%,-60%) scale(1.2) rotate(-5deg)}30%{transform:translate(-50%,-60%) scale(1) rotate(-5deg)}100%{transform:translate(-50%,-150%) rotate(-5deg);opacity:0}}
 .mid{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px}
@@ -82,6 +86,7 @@ button:focus-visible{outline:4px solid #fff;outline-offset:3px}
 .card h2{font:400 clamp(27px,6.6vw,38px)/1 Londrina;color:var(--red);margin-bottom:8px;text-wrap:balance}
 .card .big{font:400 54px/1 Londrina;margin:14px 0 2px}
 .card table{width:100%;margin:12px 0 20px;border-collapse:collapse;text-align:left;font-variant-numeric:tabular-nums}
+.card p+.row{margin-top:18px}.card button{padding-inline:20px}
 .card td{padding:4px 0 2px;border-bottom:2px solid #2a0f0a22}.card td:last-child{text-align:right}
 .row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}.alt{background:#fff}
 #flash{position:fixed;inset:0;background:var(--red);opacity:0;pointer-events:none}
@@ -140,14 +145,20 @@ button:hover{background:repeating-linear-gradient(90deg,#0000 0 44px,#7a4c1466 4
 #mixer input::-webkit-slider-runnable-track{height:16px;border:3px solid var(--ink);border-radius:8px;background:linear-gradient(90deg,#8cc63f var(--v),#2a1206 var(--v))}#mixer input::-moz-range-track{height:12px;border:3px solid var(--ink);border-radius:8px;background:linear-gradient(90deg,#8cc63f var(--v),#2a1206 var(--v))}
 #mixer input::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:30px;margin-top:-10px;border:3px solid var(--ink);border-radius:8px;background:linear-gradient(#ffe08a,#e09a1c)}#mixer input::-moz-range-thumb{width:20px;height:24px;border:3px solid var(--ink);border-radius:8px;background:linear-gradient(#ffe08a,#e09a1c)}
 /* a phone held sideways: the score on the left of the card, the table and buttons on the right */
-@media(max-height:560px) and (min-width:620px){.card{width:min(720px,100%);padding:4px 12px;display:grid;grid-template-columns:1fr 1.3fr;column-gap:20px;align-items:center}.card>*{grid-column:1}.card>table{grid-area:1/2/3;margin:0}.card>.row{grid-area:3/2/6;margin-top:10px}.card button{padding:12px 15px 10px}}
-/* Nanay's badge and the logo beside a result card: left of it on a wide screen, on top of it on a tall one */
+@media(max-height:560px) and (min-width:560px){.card{width:min(720px,100%);padding:4px 12px;display:grid;grid-template-columns:1fr 1.5fr;column-gap:20px;align-items:center}.card>*{grid-column:1}.card>table{grid-area:1/2/3;margin:0}.card>.row{grid-area:3/2/6;margin-top:5px}.card button{padding:12px 15px 10px}.story+.card{display:block;width:auto;padding:14px 18px}}
+/* Nanay's badge, the logo and a result card, centered together: side by side on a wide screen, stacked on a tall one */
 .brand{--b:clamp(58px,26vh - 90px,min(150px,30vw));flex:none;display:flex;align-items:flex-end;justify-content:center;margin-bottom:calc(var(--b)*-.125);z-index:1;filter:drop-shadow(0 5px 0 #0005);animation:facepop .45s cubic-bezier(.2,1.8,.4,1)}
 .brand i{width:var(--b);aspect-ratio:1;background:url(portrait.webp) calc(var(--m)*100%/3) 0/400% 100%}.brand img{width:calc(var(--b)*1.54);height:auto;margin-left:calc(var(--b)*-.125)}
-@media(min-width:900px) and (min-height:561px),(min-width:760px) and (max-height:560px){.brand{flex-direction:column;align-items:center;margin:0}.brand i{width:84%}.brand img{width:100%;margin:-24% 0 0}}
-@media(min-width:900px) and (min-height:561px){.brand{position:absolute;right:calc(50% + 240px);top:50%;translate:0 -50%;width:min(400px,42vh,50vw - 262px)}}
-@media(max-height:560px) and (min-width:601px){#end{flex-direction:row;gap:14px}.brand{width:17vw}}@media(max-height:560px) and (min-width:601px) and (max-width:759px){.brand{display:none}}
-@media(max-width:600px){.card button{padding-inline:15px}.card .row{gap:8px}.card table{font-size:14px}}@media(max-width:600px) and (max-height:600px){#end{padding:6px 10px}.card .big{font-size:42px}.card table{margin:6px 0 12px}}
+@media(min-width:900px) and (min-height:561px),(min-width:601px) and (max-height:560px){#end{flex-direction:row;gap:26px}.brand{flex-direction:column;align-items:center;margin:0;width:min(400px,42vh,100vw - 506px)}.brand i{width:84%}.brand img{width:100%;margin:-24% 0 0}}
+/* the picture for a story, shown before it is saved */
+.story{flex:none;height:min(56vh,100vh - 336px);aspect-ratio:9/16;border:5px solid var(--ink);border-radius:22px;box-shadow:0 10px 0 #0006;pointer-events:auto}#share svg{width:1.3em;height:1.3em;fill:currentColor;vertical-align:-.28em;margin-right:7px}
+@media(min-width:900px) and (min-height:561px),(min-width:601px) and (max-height:560px){.story{height:min(84vh,860px)}}
+@media(max-height:560px) and (min-width:601px){#end{gap:14px}.brand{width:17vw}.card td{padding:2px 0 1px}}
+@media(max-height:560px) and (min-width:601px) and (max-width:759px),(max-height:480px) and (max-width:600px){.brand{display:none}}
+@media(max-width:600px){.card button{font-size:16px;padding-inline:12px}.card .row{gap:8px}.card table{font-size:14px;margin-bottom:14px}#end:has(.story){gap:14px}}
+@media(max-width:600px) and (max-height:700px){#end{padding:8px 10px}.card .big{font-size:42px;margin-top:8px}.card table{margin:6px 0 10px}}
+@media(max-width:600px) and (max-height:600px){.card button{padding-block:12px 10px}.card td{padding:2px 0 1px}}
+@media(max-height:350px) and (min-width:560px){#title:has(.new){--lw:46vh}#title .low2{padding:4px 12px}#title .low2 p{margin-bottom:6px;font-size:15px}#end{padding-block:4px}.card{padding:0 12px}.card h2{font-size:26px}.card p{font-size:14px;margin-top:2px}.card .big{font-size:36px;margin-top:4px}.card table{margin:0;font-size:13px}.card td{padding:1px 0 0}.card .row{gap:7px;margin-top:4px}.card button{padding:9px 11px 7px;font-size:16px}}
 @media(prefers-reduced-motion:reduce){.brand{animation:none}}
 @media(max-height:560px){#banner .n{font-size:44px}#mixer{margin-top:8px;padding:4px 12px}#mixer>div{height:44px}#banner .row{margin-top:8px}}
 </style>

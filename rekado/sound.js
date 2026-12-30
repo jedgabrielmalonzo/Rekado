@@ -15,13 +15,14 @@ export function initSound() {
   noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
   const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   ears = ac.createAnalyser(); ears.fftSize = 512;
-  for (const k in VOICE) ac.decodeAudioData(Uint8Array.from(atob(VOICE[k].d), c => c.charCodeAt(0)).buffer).then(b => clips[k] = b, () => {});
+  (async () => { for (const k in VOICE) await load(k); })();   // one after the other, so the first click does not stall
   next = ac.currentTime + .1; timer = setInterval(beat, 60);
 }
+function load(k) { if (k in clips) return; clips[k] = null; return ac.decodeAudioData(Uint8Array.from(atob(VOICE[k].d), c => c.charCodeAt(0)).buffer).then(b => clips[k] = b, () => {}); }
 export function mute(m) { snd.muted = m; if (out) out.gain.value = m ? 0 : .8; }
 // says a line and returns how long it takes; the music steps back while someone talks
 export function speak(k) {
-  const guess = VOICE[k].s || VOICE[k].d.length * .75 / 6000; if (!ac) return guess;
+  const guess = VOICE[k].s || VOICE[k].d.length * .75 / 6000; if (!ac) return guess; load(k);
   hush(); const s = talking = ac.createBufferSource(), go = () => { if (talking !== s) return; s.buffer = clips[k]; s.connect(ears); s.connect(k === 'song' ? bus.music : bus.voice); s.start();   // ears only listens, it moves the lips
     music.gain.setTargetAtTime(snd.story || .12, ac.currentTime, .05); s.onended = () => talking === s && hush(); };
   let tries = 0; const wait = () => clips[k] ? go() : ++tries < 20 && setTimeout(wait, 50); wait(); return guess;
@@ -57,7 +58,9 @@ const FX = {
   boom: () => { const t = ac.currentTime; tone(r(90, 130), 34, .4, .5, 'sine', t); hiss(r(500, 900), .45, .35, 'lowpass', t); for (let i = 0; i < 6; i++) hiss(r(3500, 6500), .04, .16, 'highpass', t + .22 + i * r(.03, .07)); },
   horn: () => [[0, 311, .35], [.42, 311, .3], [.8, 392, 1.1]].forEach(([d, f, l]) => { const t = ac.currentTime + d; tone(f, f * 1.02, l, .13, 'sawtooth', t); tone(f * 1.26, f * 1.24, l, .09, 'sawtooth', t); }),   // torotot
   glass: () => { hiss(5200, .3, .7); hiss(2600, .12, .6); for (let i = 0; i < 7; i++) tone(r(2400, 5600), r(1900, 4200), r(.06, .2), .13, 'triangle', ac.currentTime + i * r(.015, .05)); },
+  clay: () => { tone(170, 55, .18, .9); hiss(900, .2, .9); hiss(2400, .08, .6); for (let i = 0; i < 6; i++) tone(r(420, 900), r(240, 480), r(.05, .12), .2, 'triangle', ac.currentTime + .02 + i * r(.015, .05)); },
   poof: () => hiss(500, .35, .6, 'lowpass'),
+  bonk: () => { const f = r(250, 340), t = ac.currentTime; tone(f, f * .5, .1, .34, 'sine', t); tone(f * 2.6, f * 1.6, .05, .1, 'triangle', t); hiss(1200, .04, .2, 'bandpass', t); tone(f * .8, f * 1.7, .18, .1, 'triangle', t + .06); },   // a knock, then a little boing
   plop: () => tone(r(260, 420), r(700, 900), .1, .3),
   sad: () => [392, 370, 349, 262].forEach((f, i) => tone(f, f * .97, i > 2 ? .8 : .28, .3, 'sawtooth', ac.currentTime + i * .3)),
   slap: () => { hiss(1500, .25, 1.4); tone(120, 35, .35, 1.2); },

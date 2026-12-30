@@ -13,15 +13,15 @@ mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3
 export function paint(glsl, rough = .4, extra = {}) {
   const m = new THREE.MeshStandardMaterial({ roughness: rough, ...extra });
   m.onBeforeCompile = s => {
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vO;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvO=position;');
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 raw;varying vec3 vO;')   // raw: the point before its mesh was joined with others, see bake.js
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvO=raw;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vO;${NOISE}vec3 dye(vec3 p){${glsl}}`)
       .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb*=dye(vO);');
   };
   m.customProgramCacheKey = () => glsl;
   return m;
 }
-const flat = (h, r = .4) => { const m = paint(`return ${c(h)};`, r); return [m, m]; };
+const flat = (h, r = .4) => { const m = new THREE.MeshStandardMaterial({ color: h, roughness: r }); return [m, m]; };
 
 // geometry -> closed soup with smooth normals welded by position
 export function solid(geo) {

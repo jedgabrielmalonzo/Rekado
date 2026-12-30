@@ -7,17 +7,11 @@ const empty = () => ({ skin: { p: [], n: [] }, flesh: { p: [], n: [] } });
 export function slicePart(part, n, d) {
   const front = empty(), back = empty(), seg = [];
   for (const key of ['skin', 'flesh']) {
-    const P = part[key].p, N = part[key].n;
+    const P = part[key].p, N = part[key].n, side = j => { const s = P[j] * n[0] + P[j + 1] * n[1] + P[j + 2] * n[2] - d; return Math.abs(s) < 1e-6 ? 1e-6 : s; };
     for (let i = 0; i < P.length; i += 9) {
-      const v = [0, 3, 6].map(o => {
-        const j = i + o;
-        let s = P[j] * n[0] + P[j + 1] * n[1] + P[j + 2] * n[2] - d;
-        if (Math.abs(s) < 1e-6) s = 1e-6;
-        return { s, p: [P[j], P[j + 1], P[j + 2]], n: [N[j], N[j + 1], N[j + 2]] };
-      });
-      const pos = v.filter(q => q.s > 0).length;
-      if (pos === 3) { push(front[key], v[0], v[1], v[2]); continue; }
-      if (pos === 0) { push(back[key], v[0], v[1], v[2]); continue; }
+      const S = [side(i), side(i + 3), side(i + 6)], pos = (S[0] > 0) + (S[1] > 0) + (S[2] > 0);
+      if (pos === 3 || !pos) { const o = (pos ? front : back)[key]; for (let j = i; j < i + 9; j++) { o.p.push(P[j]); o.n.push(N[j]); } continue; }   // most triangles miss the blade
+      const v = S.map((s, k) => { const j = i + k * 3; return { s, p: [P[j], P[j + 1], P[j + 2]], n: [N[j], N[j + 1], N[j + 2]] }; });
       const k = v.findIndex(q => (q.s > 0) === (pos === 1));     // the vertex alone on its side
       const a = v[k], b = v[(k + 1) % 3], c = v[(k + 2) % 3];
       const ab = mix(a, b), ac = mix(a, c);
