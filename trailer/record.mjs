@@ -33,7 +33,7 @@ async function job(j) {
   await p.setViewport({ width: W, height: H, deviceScaleFactor: 2, hasTouch: false }); await p.evaluateOnNewDocument(clock, F); await p.goto(url, { waitUntil: 'networkidle0' });
   await p.evaluate(async () => { const m = new MessageChannel(), nap = () => new Promise(r => { m.port1.onmessage = r; m.port2.postMessage(0); }); window.__fx; const { initSound } = await import('./sound.js'); initSound(); while (!window.__clips()) await nap(); await document.fonts.ready; await Promise.all(['logo.webp', 'portrait.webp', 'moods.png', 'icons.png'].map(s => { const i = new Image(); i.src = s; return i.decode(); })); for (let i = 0; i < 3; i++) window.__tick(); const { film } = await import('./director.js'); window.__film = film(); });
   let n = 0; const marks = [];
-  for (; ; n++) {
+  for (; ; n++) { if (n > 74 * F) throw Error('the film never ends');
     const r = await p.evaluate(() => { const c0 = document.getElementById('cap').textContent; const d = window.__film.next().done; if (!d) window.__tick(); return { d, c: document.getElementById('cap').textContent !== c0 ? document.getElementById('cap').textContent : '', m: window.REKADO.S.mode }; });
     if (r.d) break; if (!j && r.c) marks.push((n / F).toFixed(2) + ' ' + r.c);
     const mine = every > 1 ? n % every === 0 && (n / every) % JOBS === j : Math.floor(n / 45) % JOBS === j;
@@ -44,5 +44,5 @@ async function job(j) {
 }
 try {
   const n = (await Promise.all(Array.from({ length: JOBS }, (_, j) => job(j))))[0]; console.log(n, 'frames', (n / F).toFixed(1) + 's', dir);
-  if (every === 1) { const r = spawnSync('ffmpeg', ['-y', '-v', 'error', '-framerate', F, '-i', path.join(dir, '%05d.jpg'), '-f', 'f32le', '-ar', 48000, '-ac', 2, '-i', path.join(dir, 'sound.f32'), '-af', `loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000,afade=t=out:st=${n / F - .6}:d=0.6`, '-c:v', 'libx264', '-crf', 19, '-preset', 'slow', '-pix_fmt', 'yuv420p', '-color_range', 'tv', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', out].map(String), { stdio: 'inherit' }); if (r.status) throw Error('ffmpeg failed'); fs.rmSync(dir, { recursive: true }); }
+  if (every === 1) { const r = spawnSync('ffmpeg', ['-y', '-v', 'error', '-framerate', F, '-i', path.join(dir, '%05d.jpg'), '-f', 'f32le', '-ar', 48000, '-ac', 2, '-i', path.join(dir, 'sound.f32'), '-af', `loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000,afade=t=out:st=${n / F - .6}:d=0.6`, '-c:v', 'libx264', '-crf', 21, '-preset', 'slow', '-pix_fmt', 'yuv420p', '-color_range', 'tv', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', out].map(String), { stdio: 'inherit' }); if (r.status) throw Error('ffmpeg failed'); fs.rmSync(dir, { recursive: true }); }
 } finally { server.close(); }
