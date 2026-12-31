@@ -19,6 +19,8 @@ const T = { swing: .13, bonus: 5.5, drain: 2.2, missCost: .5, reward: 38, maxPie
 // ---------- renderer & kitchen ----------
 const gl = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }); gl.debug.checkShaderErrors = false;   // asking after every shader makes the browser wait for it
 document.body.prepend(gl.domElement);
+// a phone may drop all graphics while the game is in the background. Then load the page again: the progress is saved, only the dish in work starts over
+gl.domElement.addEventListener('webglcontextrestored', () => performance.now() > 1e4 && location.reload());
 gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFShadowMap;
 gl.toneMapping = THREE.NeutralToneMapping; gl.toneMappingExposure = 1.05;
 const scene = new THREE.Scene(); scene.background = new THREE.Color('#3a2412');
@@ -526,6 +528,8 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) pause
 // the opening screen: a row between the sign and the start card, or a triangle where the screen is narrow
 function decor() { (cam.aspect > 1.2 ? [[0, -2.2, 1], [2, 0, 1.2], [1, 2.2, 1]] : [[0, -1.5, -.7], [2, 0, 1.6], [1, 1.5, -.7]]).forEach(([i, x, z]) => { const t = spawn(CAST[i], false, V(x, 0, z)); t.home = V(x, 0, z); }); }
 dress(); decor();
+// All drawings go to the graphics card now, also those out of view: on an iPhone 13 the cloth on the table was black when it first came into view later. Its canvas seems to be emptied by then
+for (const q of [scene, story.root]) q.traverse(o => [o.material].flat().forEach(m => m && Object.values(m).forEach(t => t?.isTexture && gl.initTexture(t))));
 cam.position.set(0, 5.6, 9);
 // The opening screen gets ready first. Everything else follows while the player looks at it: shaders compile in the background, then a few shapes per picture
 // go to the graphics card, far below the table. So no round and no scene has to stop and load
