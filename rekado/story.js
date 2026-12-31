@@ -70,7 +70,7 @@ export function makeStory({ scene, cam, add, std, lathe, canvasTex, skin, slip, 
   add(new THREE.BoxGeometry(.8, 1.56, .07), std({ color: '#20242c', roughness: .3 }), 0, 0, 0, phone);
   const screen = add(new THREE.PlaneGeometry(.74, 1.46), new THREE.MeshBasicMaterial({ toneMapped: false, map: canvasTex(370, 730, (g) => {
     g.fillStyle = '#12313c'; g.fillRect(0, 0, 370, 730); g.fillStyle = '#0d5f5a'; g.fillRect(0, 0, 370, 92); g.fillStyle = '#fff'; g.font = '700 32px Grandstander,sans-serif'; g.fillText('Mga Tropa', 26, 58);
-    [['Tara, laro tayo!', 0, 122], ['G! Wala naman', 1, 226], ['akong ginagawa', 1, 290], ['Sure ka ha?', 0, 394], ['Wala si Nanay', 0, 458], ['Oo, isang game', 1, 562]].forEach(([t, me, y]) => { g.fillStyle = me ? '#ffc61a' : '#fff'; const w = g.measureText(t).width + 36, x = me ? 350 - w : y > 300 ? 92 : 20; g.beginPath(); g.roundRect(x, y, w, 56, 18); g.fill(); g.fillStyle = '#2a0f0a'; g.fillText(t, x + 18, y + 39); });
+    [['Tara, laro tayo!', 0, 122], ['G! Wala naman', 1, 226], ['akong ginagawa', 1, 290], ['Sure ka ha?', 0, 394], ['Wala si Nanay', 0, 458], ['Oo, isang game', 1, 562]].forEach(([t, me, y]) => { g.fillStyle = me ? '#ffc61a' : '#fff'; const w = g.measureText(t).width + 36, x = me ? 350 - w : y > 300 ? 92 : 20; g.beginPath(); g.roundRect ? g.roundRect(x, y, w, 56, 18) : g.rect(x, y, w, 56); g.fill(); g.fillStyle = '#2a0f0a'; g.fillText(t, x + 18, y + 39); });
   }) }), 0, 0, .037, phone, false);
   // palm behind the phone, four fingers round its left edge, thumb over the right one
   ball(skin, .1, -.42, -.2, .42, .5, .14, phone); ball(skin, .36, -.74, -.17, .25, .3, .17, phone); const tip = std({ color: '#c98f6c', roughness: .35 });

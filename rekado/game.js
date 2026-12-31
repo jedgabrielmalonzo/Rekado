@@ -272,8 +272,11 @@ function intro() {
   S.targets = []; const t = spawn(d);
   after(Math.max(1.7, nanay(d.id) + .1), () => { $('banner').classList.add('hide'); $('tag').classList.remove('hide'); S.mode = 'play'; S.t = 0; S.c0 = S.chops; say(t, d.say[0]); });
 }
-let sayT = 0;
-function say(t, txt) { if (t.fake) return; $('say').textContent = txt; $('say').classList.add('on'); sayT = 1.7; fx('taunt'); }
+let sayT = 0, room = [150, 0, 0];   // the bubble stays below her patience, and left of the round buttons where it is as high as they are
+function say(t, txt) {
+  if (t.fake) return; const b = $('say'), r = $('btns').getBoundingClientRect(); b.textContent = txt; b.classList.add('on'); sayT = 1.7; fx('taunt');
+  const h = b.offsetHeight + 16; room = [$('nanay').getBoundingClientRect().bottom + h, r.bottom + h, r.left - 6 - b.offsetWidth / 2];
+}
 let cloud = [0, 0];   // right and bottom edge of the cloud with her words: the CHOP! sign and an ingredient's bubble stay out of it
 function nanay(k) { const n = $('nsay'), len = speak(k), b = $('nanay').getBoundingClientRect(); n.textContent = VOICE[k].t; n.classList.remove('on'); cloud = [b.left + n.offsetLeft + n.offsetWidth, b.top + n.offsetTop + n.offsetHeight]; n.classList.add('on'); after(Math.max(2.2, len + .5), () => n.textContent === VOICE[k].t && n.classList.remove('on')); return len; }
 const proj = V();
@@ -366,7 +369,7 @@ function home() { // back to the title, with what has been cooked so far
   clearBoard(); S.timers = []; S.mode = 'title'; hush(); slip.visible = false; $('end').classList.add('hide'); $('title').classList.remove('hide'); decor(); progress(); $('go').focus({ preventScroll: true });
 }
 function progress() {
-  const a = left(); $('go').textContent = a ? `Continue ${DISHES[a.lv].id} (${a.i + 1} of ${DISHES[a.lv].cast.length})` : 'Start cooking'; if (peek) $('go').textContent = `Watch the ${peek === '15' ? '15-star' : 'other'} ending`;
+  const a = left(); $('go').disabled = false; $('go').textContent = a ? `Continue ${DISHES[a.lv].id} (${a.i + 1} of ${DISHES[a.lv].cast.length})` : 'Start cooking'; if (peek) $('go').textContent = `Watch the ${peek === '15' ? '15-star' : 'other'} ending`;
   const [n, st] = tally5(), seen = save.open === DISHES.length - 1 && save.best[save.open];
   $('menu').classList.toggle('new', !save.open && !n);   // nothing cooked yet: a phone shows how to play instead of the page
   $('menu').innerHTML = `<div class="paper"><p>${n} of ${DISHES.length} dishes cooked</p>${chips()}<p class="tot">${st} of ${DISHES.length * 3} stars</p>${seen ? '<button id="again2">Watch the ending</button>' : ''}</div>`; wire($('menu')); if (seen) $('again2').onclick = () => startEnding(); $('menu').querySelector('[data-lv]').onclick = startStory;
@@ -468,7 +471,8 @@ function hud() {
   $('pat').style.transform = `scaleX(${clamp(S.pat / 100, 0, 1)})`; $('nanay').classList.toggle('low', S.pat < 18); feel();
   if (shown !== S.pts) { shown = Math.abs(S.pts - shown) < 12 ? S.pts : Math.round(lerp(shown, S.pts, .18)); $('pts').textContent = shown.toLocaleString(); }
   if (S.mode === 'bonus') $('btime').style.transform = `scaleX(${clamp(S.bonus / T.bonus, 0, 1)})`;
-  const t = real(); if (t) { proj.set(t.pos.x, t.p.rest * 2 + t.y + .25, t.pos.z).project(cam); const x = clamp((proj.x + 1) / 2 * W, 116, W - 116), y = Math.max(150, (1 - proj.y) / 2 * H - (t.def.hp ? 48 : 14)), meet = $('nsay').classList.contains('on') && x - 112 < cloud[0] && y - 92 < cloud[1]; $('tag').classList.toggle('quiet', meet); $('tag').style.transform = `translate(${x}px,${meet ? Math.max(y, cloud[1] + 8) : y}px)`; $('sta').style.transform = `scaleX(${t.sta})`; $('sta').style.background = t.sta < .3 ? '#ff5a45' : '#5fd13c'; hearts(t.def.hp || 0, t.hp); }
+  const t = real(); if (t) { proj.set(t.pos.x, t.p.rest * 2 + t.y + .25, t.pos.z).project(cam); const x = clamp((proj.x + 1) / 2 * W, 116, W - 116), up = t.def.hp ? 48 : 14, top = (1 - proj.y) / 2 * H - up, far = room[0] - top > up + 26, y = Math.max(sayT > 0 && !far ? room[0] : 130, top), meet = $('nsay').classList.contains('on') && x - 112 < cloud[0] && y - 92 < cloud[1]; $('tag').classList.toggle('quiet', meet || far);   // far: at the back of a low screen the bubble would hide the ingredient itself
+    $('say').style.setProperty('--x', `${y < room[1] ? Math.min(0, room[2] - x) : 0}px`); $('tag').style.transform = `translate(${x}px,${meet ? Math.max(y, cloud[1] + 8) : y}px)`; $('sta').style.transform = `scaleX(${t.sta})`; $('sta').style.background = t.sta < .3 ? '#ff5a45' : '#5fd13c'; hearts(t.def.hp || 0, t.hp); }
 }
 let res = 1, W = 1, H = 1;   // res drops when the device can't keep up
 const EDGE = {};   // how far the knife reaches
@@ -493,25 +497,28 @@ gl.domElement.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('keydown', e => { if (e.target.type === 'range' && e.key !== 'Escape') return; const m = { ArrowLeft: [-.45, 0], ArrowRight: [.45, 0], ArrowUp: [0, -.45], ArrowDown: [0, .45] }[e.key];
   if (m) reachFor(aim.x + m[0], aim.z + m[1]);
   else if (e.code === 'Space' && document.activeElement.tagName !== 'BUTTON') { e.preventDefault(); chop(); } else if (e.repeat) return; else if (e.key === 'Escape' || e.code === 'KeyP') pause(!S.paused); else if (e.code === 'KeyM') toggleMute(); });
-const ICON = { on: '<path d="M3 7v6h4l5 5V2L7 7zM14 6v8a4 4 0 000-8z"/>', off: '<path d="M3 7v6h4l5 5V2L7 7zM14 7l5 6 1-1-5-6zM19 6l-5 6 1 1 5-6z"/>', pause: '<path d="M4 3h4v14H4zM12 3h4v14h-4z"/>',
+const ICON = { in: '<path d="M3 8h3v9H3zM4.5 3a1.7 1.7 0 110 3.4 1.7 1.7 0 010-3.4zM8 8h2.9v1.2c.5-.8 1.5-1.4 2.8-1.4 2.6 0 3.3 1.7 3.3 4V17h-3v-4.6c0-1.2-.3-2-1.4-2s-1.7.8-1.7 2.1V17H8z"/>', ig: '<path fill-rule="evenodd" d="M6 2h8a4 4 0 014 4v8a4 4 0 01-4 4H6a4 4 0 01-4-4V6a4 4 0 014-4zm0 1.8A2.2 2.2 0 003.8 6v8A2.2 2.2 0 006 16.2h8a2.2 2.2 0 002.2-2.2V6A2.2 2.2 0 0014 3.8zM10 5.9a4.1 4.1 0 110 8.2 4.1 4.1 0 010-8.2zm0 1.8a2.3 2.3 0 100 4.6 2.3 2.3 0 000-4.6zM14.4 4.7a1 1 0 110 2 1 1 0 010-2z"/>', on: '<path d="M3 7v6h4l5 5V2L7 7zM14 6v8a4 4 0 000-8z"/>', off: '<path d="M3 7v6h4l5 5V2L7 7zM14 7l5 6 1-1-5-6zM19 6l-5 6 1 1 5-6z"/>', pause: '<path d="M4 3h4v14H4zM12 3h4v14h-4z"/>',
   cam: '<path fill-rule="evenodd" d="M7 3L5.5 5.5H2.5A1.5 1.5 0 001 7v8.5A1.5 1.5 0 002.5 17h15a1.5 1.5 0 001.5-1.5V7a1.5 1.5 0 00-1.5-1.5h-3L13 3zM10 7.2a3.9 3.9 0 110 7.8 3.9 3.9 0 010-7.8zm0 1.9a2 2 0 100 4 2 2 0 000-4z"/>' };
 $('score').insertAdjacentHTML('beforeend', `<div id="btns" style="justify-content:flex-end;margin-top:8px"><button id="mute" aria-label="Sound"><svg viewBox="0 0 20 20">${ICON.on}</svg></button><button id="pause" aria-label="Pause"><svg viewBox="0 0 20 20">${ICON.pause}</svg></button></div>`);
 function toggleMute() { mute(!snd.muted); $('mute').firstChild.innerHTML = snd.muted ? ICON.off : ICON.on; $('mute').blur(); save.mute = snd.muted; store(); speaker(); }
 // music from the moment the page opens. Browsers keep a page silent until its first click, tap or key, so it tries at once and again at each of those
 const heard = () => awake() && !snd.muted, speaker = snd.wake = () => { const b = $('spk'), on = heard(); b.firstChild.innerHTML = on ? ICON.on : ICON.off; b.setAttribute('aria-label', on ? 'Turn sound off' : 'Turn sound on'); b.classList.toggle('ask', !on && !snd.muted); };
 const wake = e => { if (!S.paused && !awake() && !$('spk').contains(e?.target)) initSound(); };
-for (const k of ['pointerdown', 'pointerup', 'keydown']) addEventListener(k, wake, true);
+for (const k of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) addEventListener(k, wake, true);   // an iPhone only counts the end of a touch and the click
 $('spk').onclick = () => { if (heard()) return toggleMute(); if (snd.muted) toggleMute(); initSound(); };
 let keep = '';
 // volume sliders on the pause screen
 const KNOBS = { music: 'Music', fx: 'Effects', voice: 'Voices' }, MIXER = `<div id="mixer">${Object.entries(KNOBS).map(([k, n]) => `<div data-k="${k}"><button class="alt"></button><label for="v-${k}">${n}</label><input type="range" id="v-${k}" min="0" max="100" step="5"><output></output></div>`).join('')}</div>`;
+// who made it: shares the board with the sliders
+const link = (n, k, url) => `<a class="btn alt" href="${url}" target="_blank" rel="noopener"><svg viewBox="0 0 20 20" aria-hidden="true">${ICON[k]}</svg>${n}</a>`;
+const CREDITS = `<div id="credits">Made by<b>Jed Gabriel Malonzo</b><div class="row">${link('LinkedIn', 'in', 'https://www.linkedin.com/in/jed-gabriel-malonzo/')}${link('Instagram', 'ig', 'https://www.instagram.com/__malonzo/')}</div></div>`;
 let quiet = 0; const was = {};
 function mixer() { for (const row of $('mixer').children) { const k = row.dataset.k, [btn, , bar, num] = row.children;
   const draw = () => { const v = Math.round(snd.vol[k] * 100); bar.value = v; bar.style.setProperty('--v', v + '%'); num.textContent = v ? v + '%' : 'Off'; btn.innerHTML = `<svg viewBox="0 0 20 20">${v ? ICON.on : ICON.off}</svg>`; btn.setAttribute('aria-label', `Turn ${KNOBS[k].toLowerCase()} ${v ? 'off' : 'on'}`); row.classList.toggle('off', !v); };
   const set = v => { if (v && snd.muted) toggleMute(); volume(k, v); save.vol[k] = v; draw(); };
   const hear = () => { store(); suspend(false); clearTimeout(quiet); quiet = setTimeout(() => S.paused && suspend(true), 2200); if (snd.vol[k]) k === 'fx' ? setTimeout(() => fx('cut'), 60) : k === 'voice' && speak('w1'); };   // sound is asleep while paused: wake it for a sample
   bar.oninput = () => set(bar.value / 100); bar.onchange = hear; btn.onclick = () => { if (snd.vol[k]) was[k] = snd.vol[k]; set(snd.vol[k] ? 0 : was[k] || 1); hear(); }; draw(); } }
-function pause(p) { if (S.mode === 'title' || S.mode === 'end' || S.mode === 'blink' || p === S.paused) return; S.paused = p; clearTimeout(quiet); suspend(p); const b = $('banner'); if (p) { keep = b.innerHTML; b.innerHTML = '<div class="sign n">PAUSED</div><div class="t">Click or press Esc to resume</div>' + MIXER + '<div class="row"><button id="resume">Resume</button><button id="quit" class="alt">Main menu</button></div>'; b.classList.remove('hide'); $('resume').onclick = () => pause(false); $('quit').onclick = home; mixer(); } else if (S.mode === 'intro') b.innerHTML = keep; else b.classList.add('hide'); }
+function pause(p) { if (S.mode === 'title' || S.mode === 'end' || S.mode === 'blink' || p === S.paused) return; S.paused = p; clearTimeout(quiet); suspend(p); const b = $('banner'); if (p) { keep = b.innerHTML; b.innerHTML = '<div class="sign n">PAUSED</div><div class="t">' + (matchMedia('(pointer:coarse)').matches ? 'Tap' : 'Click or press Esc') + ' to resume</div><div id="board">' + MIXER + CREDITS + '</div><div class="row"><button id="resume">Resume</button><button id="cred" class="alt">Credits</button><button id="quit" class="alt">Main menu</button></div>'; b.classList.remove('hide'); $('resume').onclick = () => pause(false); $('quit').onclick = home; $('cred').onclick = e => e.target.textContent = $('board').classList.toggle('cred') ? 'Back' : 'Credits'; mixer(); } else if (S.mode === 'intro') b.innerHTML = keep; else b.classList.add('hide'); }
 $('mute').onclick = toggleMute; $('pause').onclick = () => { pause(!S.paused); $('pause').blur(); }; $('go').onclick = () => peek ? startEnding() : left() ? startGame(left().lv, left()) : save.open ? startGame(save.open) : startStory(); progress(); $('skip').onclick = endStory; if (save.mute) toggleMute(); for (const k in KNOBS) { const v = save.vol?.[k]; if (v >= 0 && v <= 1) volume(k, v); } speaker(); wake();
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); if (!S.paused) suspend(document.hidden); });   // no music from a tab nobody is looking at
 
@@ -577,4 +584,4 @@ function sharing(o) {
     if (!touch) $('copy').onclick = async e => { try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': new Promise(r => f.c.toBlob(r)) })]); e.target.textContent = 'Copied'; } catch { e.target.textContent = 'Could not copy'; } };
   };
 }
-window.REKADO = { gl, solids, finish: win, scene, cam, S, T, CAST, DISHES, save, stew, home, startEnding, aim, chop, step, real, startGame, startStory, story, knife, render: () => gl.render(scene, cam) };   // for bots and debugging
+window.REKADO = { gl, solids, finish: win, scene, cam, S, T, CAST, DISHES, save, stew, home, startEnding, aim, chop, step, real, startGame, startStory, story, knife, say, render: () => gl.render(scene, cam) };   // for bots and debugging

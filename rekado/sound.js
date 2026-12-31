@@ -6,6 +6,7 @@ const bus = {};   // one volume knob each for music, effects and voices
 export function volume(k, v) { snd.vol[k] = v; if (bus[k]) bus[k].gain.value = v * v; }   // squared, so half way sounds half as loud
 export function initSound() {
   if (ac) { ac.resume(); return; }
+  if (navigator.audioSession) navigator.audioSession.type = 'playback';   // iPhone: play even when the phone is on silent, as videos do
   try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch { return; }
   ac.onstatechange = () => snd.wake?.();
   out = ac.createGain(); out.gain.value = snd.muted ? 0 : .8;
