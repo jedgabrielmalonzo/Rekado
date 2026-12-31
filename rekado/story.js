@@ -93,12 +93,14 @@ export function makeStory({ scene, cam, add, std, lathe, canvasTex, skin, slip, 
     titas.forEach((q, i) => {
       const a = A[i ? 'gi' : 'ba'], walk = a < 1 && a > 0 || !i && sw > 0 && sw < 1 ? 1 : 0, talk = b.tita === i || b.tita === 2 ? loud * (b.dance ? .25 + .75 * Math.abs(Math.sin(bar * 2 + i * .5)) : 1) : 0, inn = i ? 1 : 0, si = i ? 1 : -1, sway = Math.sin(t * 8 + i);
       q.N.visible = a > .3; feast.shadows[i].visible = !q.N.visible; if (!q.N.visible) return;
-      q.N.position.set(i ? lerp(9.4, 4.6 + sq * .4, ss(a, .3, 1)) : lerp(lerp(9.4, 8.95 - sq * .55, ss(a, .3, 1)), -4.6, sw), Math.abs(sway) * (.2 * walk + .1 * f) + talk * .05 + da * Math.abs(Math.sin(bar)) * .22, lerp(-9.9, -6.3, ss(a, 0, .5)) + (i ? .5 * sq : -2.4 * Math.sin(sw * Math.PI)));   // Tita Baby slips behind the others at the countdown, so Nanay is in the middle for the New Year
+      q.N.position.set(i ? lerp(9.4, 4.6 + sq * .4, ss(a, .3, 1)) : lerp(lerp(9.4, 8.95 - sq * .55, ss(a, .3, 1)), -4.6, sw), Math.abs(sway) * (.2 * walk + .1 * f) + talk * .05 + da * Math.abs(Math.sin(bar)) * .22, lerp(-9.9, -6.3, ss(a, 0, .5)) + (i ? .5 * sq : -.65 * sq - 2.4 * Math.sin(sw * Math.PI)));   // Tita Baby slips behind the others at the countdown, so Nanay is in the middle for the New Year
       q.N.rotation.set(0, b.look === 'duo' ? -.35 * walk * (1 - ss(a, .7, 1))  : i ? -.45 : lerp(-.45, .45, sw), sway * .09 * walk - si * sq * .07 + da * Math.sin(bar + i * Math.PI) * .07); q.N.rotation.y += da * Math.sin(bar / 2) * .3;
       const hip = s => V(s * 1.9, 1.2, 1.05), at = []; at[inn] = V(si * 1.3, 1.35, 1.5); at[1 - inn] = hip(-si).lerp(V(-si * 2, 2.6 + talk * .5, 1.5), talk ? 1 : 0);
+      if (!i) for (const [j, s] of [[0, -1], [1, 1]]) at[j].lerp(V(s * 1.85, .9, -.3), Math.sin(sw * Math.PI));   // hands down while she squeezes past behind the others
       if (b.show && i) at[1] = V(2.35, 3.2 + Math.sin(t * 6) * .12, 1.1);
       if (b.flip && !i) at[1] = V(1.5, 4.5 + Math.sin(t * 5) * .3, .75);
-      at[inn].lerp(V(si * 2.35, 3.25, -.55), sq); at[1 - inn].lerp(V(-si * (1.75 + Math.sin(t * 7 + i) * .15), 4, 1), sq);
+      at[inn].lerp(i ? V(1.9, .95, .3) : V(-2.3, 2, -.6), sq);   // Baby stands behind with an arm around Girlie, who keeps hers down
+      at[1 - inn].lerp(V(-si * (1.75 + Math.sin(t * 7 + i) * .15), 4, 1), sq);
       for (const [j, s] of [[0, -1], [1, 1]]) at[j].lerp(V(s * 1.7, 3.1 + Math.sin(bar + j * Math.PI) * .95, 1.35), da * ss(a, .6, .9));   // one arm up, one down, on the beat
       for (const [j, s] of [[0, -1], [1, 1]]) at[j].lerp(V(s * 1.9 + Math.sin(t * 11 + i) * .2, 4.9, .9), f);
       q.pose(t + i * 1.3, dt, { mood: b.tita === undefined ? .6 : .9, loud: talk, lean: .05 + sq * .04, turn: b.look === 'duo' ? 0 : i ? -.3 : lerp(-.3, .3, sw), tilt: -si * sq * .16, at, out: [0, 1].map(j => j === inn ? .6 * sq : lerp(.6, 0, Math.max(sq, talk && !da ? 1 : 0, f))), curl: [.45, .45].map(v => v * (1 - f)), twist: [.3, -.3] });

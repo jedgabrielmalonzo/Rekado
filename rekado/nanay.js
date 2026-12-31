@@ -192,7 +192,7 @@ export function makeNanay({ add, std, canvasTex }, W = {}) {
     [[-.12, .4, .15, .042], [-.04, .43, .17, .044], [.04, .42, .16, .043], [.115, .38, .125, .037]].forEach(([x, y, l, r], i) => finger(x * -s * -1, y, l, r, x * -.5, 0)); finger(s * -.15, .16, .15, .048, s * .75, 1); N.add(g);
     return { g, joints: joints.map(([j]) => j), curl: k => joints.forEach(([j, th]) => j.rotation.x = k * (th ? .35 : 1)) }; }
   const sleeve = W.sleeve ? paint(W.sleeve, .8) : skin, limb = (r0, r1, m0 = skin) => { const m = add(surface(even(24), even(14), (u, v) => { const a = u * 2 * Math.PI, r = lerp(r0, r1, smoothstep(v, 0, 1)); return V(Math.sin(a) * r, .5 - v, Math.cos(a) * r); }), m0, 0, 0, 0, N); return m; };   // y = .5 end is the start of the limb
-  const arms = [-1, 1].map(s => ({ s, up: limb(.47, .34, sleeve), lo: limb(.35, .18), el: ball(skin, 0, 0, 0, .345, .345, .345, N), wr: ball(skin, 0, 0, 0, .18, .18, .16, N), cap: ball(W.cap ? std({ color: W.cap, roughness: .8 }) : skin, 0, 0, 0, ...Array(3).fill(W.cap ? .5 : .472), N), hand: hand(s), at: V(s * 1.8, 1, .6), sh: V(), curl: .4 }));
+  const arms = [-1, 1].map(s => ({ s, up: limb(.47, W.sleeve ? .39 : .34, sleeve), lo: limb(.35, .18), el: ball(skin, 0, 0, 0, .345, .345, .345, N), wr: ball(skin, 0, 0, 0, .18, .18, .16, N), cap: ball(W.cap ? std({ color: W.cap, roughness: .8 }) : skin, 0, 0, 0, ...Array(3).fill(W.cap ? .5 : .472), N), hand: hand(s), at: V(s * 1.8, 1, .6), sh: V(), curl: .4 }));
   const down = V(0, -1, 0), tmp = V(), X = V(1, 0, 0), span = (m, a, b, len) => { const d = tmp.subVectors(b, a), l = d.length(); d.divideScalar(l || 1); m.quaternion.setFromUnitVectors(down, d); m.scale.y = len ?? l; m.position.copy(a).addScaledVector(d, (len ?? l) / 2); };
   // a closed hand modelled around the slipper's heel, in the slipper's own space, so nothing can poke through the sole
   const grip = new THREE.Group(); ball(skin, 0, -1.02, -.21, .4, .42, .17, grip); ball(skin, 0, -1.44, -.17, .27, .25, .2, grip);
@@ -203,6 +203,10 @@ export function makeNanay({ add, std, canvasTex }, W = {}) {
   const fist = new THREE.Group(); ball(skin, -.19, -.58, -.03, .13, .21, .11, fist); ball(skin, -.3, -.6, -.04, .13, .16, .11, fist);
   [[-.75, .044], [-.655, .05], [-.555, .052], [-.455, .05]].forEach(([y, r]) => wrap([[-.27, y, .02], [-.16, y, .1], [0, y + .01, .105], [.1, y + .015, .04], [.07, y + .015, -.07], [-.05, y + .01, -.1]], r, fist));
   wrap([[-.24, -.5, -.02], [-.17, -.4, .05], [-.07, -.34, .085], [.02, -.27, .08]], .052, fist);
+  // a hand that touches the body lies flat on it, fingers to the front, instead of going in. The body is taken as an oval, 1.74 wide and 1.27 deep
+  const nrm = V(), fwd = V(), across = V(), flat = new THREE.Quaternion(), turned = new THREE.Matrix4();
+  function rest({ at: p }, lean) { const mid = p.y * lean, high = smoothstep(p.y, -.7, -.1) * (1 - smoothstep(p.y, 1.6, 2.4)); let e = Math.hypot(p.x / 1.74, (p.z - mid) / 1.27); if (!high || e < .6 || e > 1.3) return 0;
+    if (e < 1.09) { const k = lerp(1, 1.09 / e, high); p.x *= k; p.z = mid + (p.z - mid) * k; e *= k; } nrm.set(p.x / 3.03, 0, (p.z - mid) / 1.61).normalize(); return high * (1 - smoothstep(e, 1.12, 1.3)); }
   bake(N, [B, head, ...eyes.flatMap(e => [e.b, e.up, e.lo]), ...arms.flatMap(a => [a.up, a.lo, a.el, a.wr, a.cap, a.hand.g, ...a.hand.joints])]); bake(grip); bake(fist);
   N.traverse(m => { const g = m.geometry, f = g?.userData.far, n = f?.[0]; if (f) { m.onBeforeShadow = () => g.setDrawRange(...f); m.onAfterShadow = () => g.setDrawRange(0, n); } });
   let smooth = 0;
@@ -213,8 +217,9 @@ export function makeNanay({ add, std, canvasTex }, W = {}) {
       B.rotation.x = lean; head.rotation.set(-lean * .7 + .05 - loud * .1, turn, Math.sin(t * 1.7) * .025 + Math.sin(t * 5.1) * loud * .07 - wink * .1 + tilt);
       const bl = t % 3.7, shut = bl < .16 ? Math.sin(bl / .16 * Math.PI) : 0, gx = Math.sin(t * .8) * .05, squint = Math.max(0, -mood) * .1;
       eyes.forEach((e, i) => { const sh = Math.max(shut, i * wink); e.up.rotation.x = lerp(squint * .8 - .235 - loud * .16, .2, sh); e.lo.rotation.x = Math.PI + .225 - squint * .5 - sh * .2 - i * wink * .1; e.b.rotation.set(.04, gx, 0); });
-      arms.forEach((a, i) => { a.at.lerp(at[i], 1 - Math.exp(-(a.fast ? 30 : 9) * dt)); a.curl += (curl[i] - a.curl) * (1 - Math.exp(-9 * dt)); a.sh.set(a.s * 1.66, 2.98, 0).applyAxisAngle(X, lean);
+      arms.forEach((a, i) => { a.at.lerp(at[i], 1 - Math.exp(-(a.fast ? 30 : 9) * dt)); a.curl += (curl[i] - a.curl) * (1 - Math.exp(-9 * dt)); a.sh.set(a.s * 1.66, 2.98, 0).applyAxisAngle(X, lean); const on = rest(a, lean);
         const el = a.sh.clone().lerp(a.at, .5).add(V(a.s * out[i], -.45 - i * drop, -.15 + i * drop * .3)); a.el.position.copy(el); span(a.up, a.sh, el); span(a.lo, el, a.at); a.cap.position.copy(a.sh); a.cap.quaternion.copy(a.up.quaternion); a.wr.position.copy(a.at);
-        a.hand.g.position.copy(a.at); a.hand.g.quaternion.setFromUnitVectors(V(0, 1, 0), tmp.subVectors(a.at, el).normalize()); a.hand.g.rotateY(twist[i]); a.hand.curl(a.curl); }); },
+        a.hand.g.position.copy(a.at); a.hand.g.quaternion.setFromUnitVectors(V(0, 1, 0), tmp.subVectors(a.at, el).normalize()); a.hand.g.rotateY(twist[i]);
+        if (on) { fwd.copy(tmp); fwd.z += .9; fwd.addScaledVector(nrm, -fwd.dot(nrm)).normalize(); nrm.negate(); a.hand.g.quaternion.slerp(flat.setFromRotationMatrix(turned.makeBasis(across.crossVectors(fwd, nrm), fwd, nrm)), on); } a.hand.curl(lerp(a.curl, .2, on)); }); },
   };
 }

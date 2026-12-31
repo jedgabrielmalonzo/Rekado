@@ -9,7 +9,7 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 #card{position:absolute;inset:0;display:none;background:repeating-conic-gradient(from 0deg at 50% 42%,#f9a61a 0 10deg,#ffc83a 10deg 20deg)}
 #card.on{display:block}#card .lg{position:absolute;left:5%;width:90%;top:31%;filter:drop-shadow(0 9px 0 #0004);animation:slam .32s cubic-bezier(.2,1.4,.4,1)}
 #card.fin .lg{top:4%}#card .n{position:absolute;left:50%;top:44%;width:210px;height:210px;margin-left:-105px;background:url(portrait.webp) 0 0/400% 100%;animation:capin .4s .25s backwards cubic-bezier(.2,1.7,.4,1)}
-#card .n.big{top:12%;width:380px;height:380px;margin-left:-190px;background-position:33.33% 0}#card p{position:absolute;left:0;right:0;margin:0;-webkit-text-stroke:8px #2b1014;paint-order:stroke fill}#card .a{top:77%;font-size:50px;color:#ffd23a}#card .b{top:86.500%;font-size:27px}#card .c{top:92.500%;font-size:21px}
+#card .n.big{top:12%;width:380px;height:380px;margin-left:-190px;background-position:33.33% 0}#card p{position:absolute;left:0;right:0;margin:0;-webkit-text-stroke:8px #2b1014;paint-order:stroke fill}#card .a{top:77%;font-size:50px;color:#ffd23a}#card .b{top:86.500%;font-size:27px}
 #cap u{display:inline-block;text-decoration:none;background:#e5281f;color:#fff;border-radius:50%;width:1.15em;line-height:1.15em;margin-right:.15em}
 #ptr{position:absolute;width:62px;height:62px;margin:-8px 0 0 -13px;overflow:visible;display:none}#ptr path{fill:#fff;stroke:#2b1014;stroke-width:1.6;stroke-linejoin:round}#ptr circle{fill:none;stroke:#ffd23a;stroke-width:3;opacity:0}#ptr.hit circle{animation:ring .3s}@keyframes ring{from{opacity:1;transform:scale(.3)}to{opacity:0;transform:scale(1.9)}}#ptr circle{transform-origin:5px 3px}
 .mk{outline:4px solid #ffd23a!important;outline-offset:1px}#hp.mk{transform:scale(1.7);transform-origin:50% 100%;outline-width:3px;outline-offset:2px;box-shadow:0 0 0 7px #2b1014!important}
@@ -70,8 +70,8 @@ function* tale() {
   R.startStory(); ff(.7, () => S.mode === 'story'); window.__say('s1'); yield* wait(2.65);
   after('Kumusta ang buhay'); yield* wait(2.45); after('Tadtarin mo'); yield* wait(3.35);
   // 2. how hard can it be
-  round(0, 'BAWANG', { pat: 98 }); cap('Magtatadtad lang pala.<br><b>Madali lang \'yan.</b>'); yield* wait(1.3, () => chase()); yield* swing(); cap(); yield* wait(.75, () => glide(aim.x, aim.z));
-  cap('…ha?'); yield* wait(.45, () => chase()); yield* swing(); yield* wait(.15); cap('Bakit <b>umiiwas?!</b>'); yield* swing(); yield* swing(); yield* swing(); yield* wait(.2);
+  round(0, 'BAWANG', { pat: 98 }); cap('Magtatadtad lang pala.<br><b>Madali lang \'yan.</b>'); tell('p1', false); yield* said(() => chase()); yield* swing(); cap(); yield* wait(.35, () => glide(aim.x, aim.z));
+  cap('…ha?'); tell('p2', false); yield* wait(.45, () => chase()); yield* swing(); yield* wait(.1); cap('Bakit <b>umiiwas?!</b>'); tell('p3', false); yield* swing(); yield* swing(); yield* swing(); yield* said(() => chase());
   cap(); card(LOGO); window.__fx('slap'); yield* wait(.25); window.__fx('win'); yield* wait(1.35); card();
   yield* flail(); yield* teach();
   // 5. the titas get closer, the food gets worse, Nanay gets angrier
@@ -82,13 +82,13 @@ function* tale() {
   // 6. they are here
   R.home(); R.startEnding(); ff(.7, () => S.mode === 'story'); after('nakahain na'); yield* wait(1.6); after('panis na kayong'); yield* until('Tita naman'); yield* until('…', 1); yield* wait(1.9); R.story.next(); yield* wait(2.6);
   // 7. come and play
-  R.home(); card(LOGO + '<div class="n"></div><p class="a">Laro na, anak!</p><p class="b">Libre, sa browser. Phone o computer.</p><p class="c">#appbuildersphgamejam2026</p>', 'fin'); window.__fx('win'); yield* wait(.5); window.__say('win'); yield* wait(3.8);
+  R.home(); card(LOGO + '<div class="n"></div><p class="a">Laro na, anak!</p><p class="b">Libre, sa browser. Phone o computer.</p>', 'fin'); window.__fx('win'); yield* wait(.5); window.__say('win'); yield* wait(3.4);
 }
 function* flail() {
   // 3. what happens if you just flail
   round(0, 'BAWANG', { pat: 46, pts: 0 }); cap('Bawat sablay, bawas<br>sa <b>pasensya</b> ni Nanay.'); mark('#nanay .bar');
-  const warn = (k, words) => { const n = document.getElementById('nsay'); n.textContent = words; n.classList.add('on'); window.__say(k); }; let told = 0;
-  while (S.mode === 'play') { R.real().sta = 1; for (const _ of swing(.8)) { if (S.mode === 'play') S.pat -= 6 / F; if (told < 1 && S.pat < 31) { told = 1; warn('w2', 'Isa… Dalawa…'); } if (told < 2 && S.pat < 13) { told = 2; warn('w3', 'ASAN NA TSINELAS KO?!'); cap('Pag <b>naubos</b>…'); } yield; } }
+  const warn = (k, words) => { const n = document.getElementById('nsay'); n.textContent = words; n.classList.add('on'); tell(k); }; let told = 0;
+  while (S.mode === 'play') { R.real().sta = 1; for (const _ of swing(.8)) { if (S.mode === 'play') S.pat -= 6 / F; if (told < 1 && S.pat < 31) { told = 1; warn('w2', 'Isa… Dalawa…'); } if (told < 2 && S.pat < 13 && left <= 0) { told = 2; warn('w3', 'ASAN NA TSINELAS KO?!'); cap('Pag <b>naubos</b>…'); } yield; } }
   mark(); while (S.slipT < 1) yield; cap(); yield* wait(.4);
   R.home(); R.startEnding(); ff(.7, () => S.mode === 'story'); serveManok(true); after('medyo maalat'); ff(.35); window.__say('lose'); line('Nanay', 'Hay naku! Lechon manok na lang!'); yield* hold(1.95);
   R.home(); R.startEnding(); ff(.7, () => S.mode === 'story'); after('panis na kayong'); ff(.9); window.__say('manok'); line('Tita Girlie', 'Ay! Lechon manok na naman?!'); yield* hold(2.7); serveManok(false); R.home();

@@ -8,7 +8,7 @@ It runs in the browser on a computer or phone, with nothing to install. Made for
 
 [![Watch the trailer](trailer/poster.jpg)](trailer/rekadodge-trailer.mp4)
 
-*Click the picture to watch the 72-second trailer.*
+*Click the picture to watch the 73-second trailer.*
 
 ## How to play
 
