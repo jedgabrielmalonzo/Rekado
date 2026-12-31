@@ -1,8 +1,8 @@
 // Films director.js by playing the real game one frame at a time, picture and sound in step.
 // node record.mjs out.mp4            needs Chrome, ffmpeg and puppeteer-core (set PUPPETEER to its folder if it is not installed here)
-// PREVIEW=15 node record.mjs dir     only every 15th frame, as pictures in dir. PART=fail or PART=lesson: just that part
+// PREVIEW=15 node record.mjs dir     only every 15th frame, as pictures in dir. PART=fail or PART=lesson: just that part. TALL=1: the 4:5 cut instead of the 3:2 one
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { spawnSync } from 'node:child_process'; import { createRequire } from 'node:module';
-const here = import.meta.dirname, GAME = process.env.GAME || path.join(here, '../rekado'), out = process.argv[2] || 'trailer.mp4', every = +process.env.PREVIEW || 1, JOBS = +process.env.JOBS || 4, W = 540, H = 675, F = 30;
+const here = import.meta.dirname, GAME = process.env.GAME || path.join(here, '../rekado'), out = process.argv[2] || 'trailer.mp4', every = +process.env.PREVIEW || 1, JOBS = +process.env.JOBS || 4, [W, H] = process.env.TALL ? [540, 675] : [810, 540], F = 30;
 const puppeteer = createRequire(import.meta.url)(process.env.PUPPETEER || 'puppeteer-core');
 const swap = (s, pairs) => pairs.reduce((s, [a, b]) => { if (!s.includes(a)) throw Error('the game changed, cannot find: ' + a); return s.replace(a, () => b); }, s);
 const PATCH = {
@@ -21,7 +21,7 @@ function clock(F) {   // the page's time only moves when we say so
   Math.random = () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
   performance.now = () => now; Date.now = () => 1.8e12 + now; window.requestAnimationFrame = f => (raf.set(++id, f), id); window.cancelAnimationFrame = i => raf.delete(i);
   window.setTimeout = (f, d = 0, ...a) => (timers.set(++id, { at: now + d, f: () => f(...a) }), id); window.setInterval = (f, d) => (timers.set(++id, { at: now + d, f, d }), id); window.clearTimeout = window.clearInterval = i => timers.delete(i);
-  window.__ac = () => { const ac = window.__audio = new OfflineAudioContext(2, 48000 * 75, 48000), t0 = now, p = (k, d) => Object.defineProperty(ac, k, d); p('currentTime', { get: () => (now - window.__t0) / 1000 }); p('state', { get: () => 'running' }); ac.resume = ac.suspend = () => Promise.resolve(); window.__t0 = t0; return ac; };
+  window.__ac = () => { const ac = window.__audio = new OfflineAudioContext(2, 48000 * 78, 48000), t0 = now, p = (k, d) => Object.defineProperty(ac, k, d); p('currentTime', { get: () => (now - window.__t0) / 1000 }); p('state', { get: () => 'running' }); ac.resume = ac.suspend = () => Promise.resolve(); window.__t0 = t0; return ac; };
   const tick = ms => { now += ms; for (const [i, t] of [...timers]) if (timers.has(i)) while (t.at <= now) { if (t.d) t.at += t.d; else timers.delete(i); t.f(); if (!t.d) break; } const L = [...raf.values()]; raf.clear(); L.forEach(f => f(now)); };
   window.__tick = () => { tick(500 / F); tick(500 / F); for (const a of document.getAnimations()) { const at = seen.has(a) ? seen.get(a) + 1000 / F : 0; if (at < 0) continue; const end = a.effect.getComputedTiming().endTime; if (at >= end) { seen.set(a, -1e9); a.finish(); } else { a.pause(); a.currentTime = at; seen.set(a, at); } } };
 }
@@ -33,7 +33,7 @@ async function job(j) {
   await p.setViewport({ width: W, height: H, deviceScaleFactor: 2, hasTouch: false }); await p.evaluateOnNewDocument(clock, F); await p.goto(url, { waitUntil: 'networkidle0' });
   await p.evaluate(async part => { const m = new MessageChannel(), nap = () => new Promise(r => { m.port1.onmessage = r; m.port2.postMessage(0); }); window.__fx; const { initSound } = await import('./sound.js'); initSound(); while (!window.__clips()) await nap(); await window.__load('manok', 'tita-manok.mp3'); for (let i = 1; i < 8; i++) await window.__load('n' + i, `teach${i}.mp3`); for (let i = 1; i < 4; i++) await window.__load('p' + i, `player${i}.mp3`); await document.fonts.ready; await Promise.all(['logo.webp', 'portrait.webp', 'moods.png', 'icons.png'].map(s => { const i = new Image(); i.src = s; return i.decode(); })); for (let i = 0; i < 3; i++) window.__tick(); window.__film = (await import('./director.js'))[part](); }, process.env.PART || 'film');
   let n = 0; const marks = [];
-  for (; ; n++) { if (n > 74 * F) throw Error('the film never ends');
+  for (; ; n++) { if (n > 77 * F) throw Error('the film never ends');
     const r = await p.evaluate(() => { const c0 = document.getElementById('cap').textContent; const d = window.__film.next().done; if (!d) window.__tick(); return { d, c: document.getElementById('cap').textContent !== c0 ? document.getElementById('cap').textContent : '', m: window.REKADO.S.mode }; });
     if (r.d) break; if (!j && r.c) marks.push((n / F).toFixed(2) + ' ' + r.c);
     const mine = every > 1 ? n % every === 0 && (n / every) % JOBS === j : Math.floor(n / 45) % JOBS === j;

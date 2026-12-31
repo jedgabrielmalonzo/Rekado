@@ -1,19 +1,22 @@
 // The trailer's script. It plays the real game: every yield is one video frame.
+// Words stay between 12% and 88% of the width: Facebook's full-screen view puts its buttons on the right edge.
 import * as THREE from './three.min.js';
 const R = window.REKADO, { S, aim, CAST } = R, F = 30;
 const ui = document.createElement('div'); ui.id = 'tr'; ui.innerHTML = '<svg id="ptr" viewBox="0 0 24 24"><circle r="9" cx="5" cy="3"/><path d="M5 3v16l4.200-4 2.800 6 2.800-1.300-2.800-5.900H18z"/></svg><div id="cap"></div><div id="card"></div>'; document.body.append(ui);
 document.head.insertAdjacentHTML('beforeend', `<style>
 #tr{position:fixed;inset:0;z-index:99;pointer-events:none;font-family:Londrina,sans-serif;color:#fff;text-align:center}
-#cap{position:absolute;left:18px;right:18px;bottom:76px;font-size:45px;line-height:1.02;text-wrap:balance;-webkit-text-stroke:9px #2b1014;paint-order:stroke fill;filter:drop-shadow(0 4px 0 #0006)}
-#cap i{font-style:normal;font-size:39px}#cap b{color:#ffd23a;font-weight:400}#cap>span{display:inline-block;animation:capin .28s cubic-bezier(.2,1.7,.4,1)}@keyframes capin{from{transform:scale(.6);opacity:0}}
+#cap{position:absolute;left:12%;right:12%;bottom:76px;font-size:37px;line-height:1.02;text-wrap:balance;-webkit-text-stroke:9px #2b1014;paint-order:stroke fill;filter:drop-shadow(0 4px 0 #0006)}
+#cap i{font-style:normal;font-size:32px}#cap b{color:#ffd23a;font-weight:400}#cap>span{display:inline-block;animation:capin .28s cubic-bezier(.2,1.7,.4,1)}@keyframes capin{from{transform:scale(.6);opacity:0}}
 #card{position:absolute;inset:0;display:none;background:repeating-conic-gradient(from 0deg at 50% 42%,#f9a61a 0 10deg,#ffc83a 10deg 20deg)}
 #card.on{display:block}#card .lg{position:absolute;left:5%;width:90%;top:31%;filter:drop-shadow(0 9px 0 #0004);animation:slam .32s cubic-bezier(.2,1.4,.4,1)}
 #card.fin .lg{top:4%}#card .n{position:absolute;left:50%;top:44%;width:210px;height:210px;margin-left:-105px;background:url(portrait.webp) 0 0/400% 100%;animation:capin .4s .25s backwards cubic-bezier(.2,1.7,.4,1)}
-#card .n.big{top:12%;width:380px;height:380px;margin-left:-190px;background-position:33.33% 0}#card p{position:absolute;left:0;right:0;margin:0;-webkit-text-stroke:8px #2b1014;paint-order:stroke fill}#card .a{top:77%;font-size:50px;color:#ffd23a}#card .b{top:86.500%;font-size:27px}
+#card .n.big{top:12%;width:380px;height:380px;margin-left:-190px;background-position:33.33% 0}#card p{position:absolute;left:0;right:0;margin:0;-webkit-text-stroke:8px #2b1014;paint-order:stroke fill}#card .a{top:77%;font-size:41px;color:#ffd23a}#card .b{top:85.500%;font-size:24px}
 #cap u{display:inline-block;text-decoration:none;background:#e5281f;color:#fff;border-radius:50%;width:1.15em;line-height:1.15em;margin-right:.15em}
 #ptr{position:absolute;width:62px;height:62px;margin:-8px 0 0 -13px;overflow:visible;display:none}#ptr path{fill:#fff;stroke:#2b1014;stroke-width:1.6;stroke-linejoin:round}#ptr circle{fill:none;stroke:#ffd23a;stroke-width:3;opacity:0}#ptr.hit circle{animation:ring .3s}@keyframes ring{from{opacity:1;transform:scale(.3)}to{opacity:0;transform:scale(1.9)}}#ptr circle{transform-origin:5px 3px}
 .mk{outline:4px solid #ffd23a!important;outline-offset:1px}#hp.mk{transform:scale(1.7);transform-origin:50% 100%;outline-width:3px;outline-offset:2px;box-shadow:0 0 0 7px #2b1014!important}
-#skip,#btns,#spk,#end .row{display:none!important}</style>`);
+#skip,#btns,#spk,#end .row{display:none!important}body:has(#nsay.on) #say{visibility:hidden}
+/* the 3:2 cut: it fills the top of a Facebook post that has pictures below it */
+@media(min-aspect-ratio:1/1){#nanay b{padding-left:20px}#cap{bottom:80px;font-size:46px}#cap i{font-size:42px}#card .lg{left:18%;width:64%;top:23%}#card.fin .lg{left:6.5%;width:56%;top:14%}#card.fin .n{left:auto;right:6.5%;margin:0;top:15%;width:236px;height:236px}#card .n.big{top:4%;width:370px;height:370px;margin-left:-185px}#card .a{top:75%;font-size:50px}#card.fin .a{top:68%}#card .b{top:83%;font-size:29px}}</style>`);
 const cap = t => document.getElementById('cap').innerHTML = t ? `<span>${t}</span>` : '';
 const card = (h, c = '') => { const e = document.getElementById('card'); e.className = h ? 'on ' + c : ''; e.innerHTML = h || ''; };
 const LOGO = '<img class="lg" src="logo.webp">';
@@ -40,8 +43,11 @@ function pointer() { ptr.style.display = pointing && ['play', 'bonus'].includes(
 const shout = (k, words) => { cap(`<i>“${words}”</i>`); window.__say(k); };
 
 // push the camera in on the ingredient: z = 1 is the game's own view
-let zoom = 1, z = 1; const C = { x: 270, y: 337 };
-function lens() { const W = innerWidth, H = innerHeight, t = R.real(); z += (zoom - z) * .16; if (zoom === 1 && z < 1.01) { z = 1; if (R.cam.view?.enabled) R.cam.clearViewOffset(); return; }
+let zoom = 1, z = 1, back = 1.2; const C = { x: innerWidth / 2, y: innerHeight / 2 };
+function lens() { const W = innerWidth, H = innerHeight, t = R.real();
+  // the wide cut steps back in the story scenes, so the words sit above everyone's heads and not on them
+  if (S.mode === 'story' && W > H) { z = zoom = 1; R.cam.setViewOffset(W, H, W * (1 - back) / 2, H * (1 - back), W * back, H * back); return; }
+  z += (zoom - z) * .16; if (zoom === 1 && z < 1.01) { z = 1; if (R.cam.view?.enabled) R.cam.clearViewOffset(); return; }
   R.cam.clearViewOffset(); if (t) { P.copy(t.pos); P.y = t.p.rest + .5; P.project(R.cam); C.x += ((P.x + 1) / 2 * W - C.x) * .2; C.y += ((1 - P.y) / 2 * H + 20 - C.y) * .2; }
   const w = W / z, h = H / z, lim = (v, m) => Math.max(0, Math.min(m, v)); R.cam.setViewOffset(W, H, lim(C.x - w / 2, W - w), lim(C.y - h / 2, H - h), w, h); }
 // a line only the trailer has: her picture bounces while she talks, and said() waits for the end of it
@@ -67,8 +73,8 @@ const line = (who, words) => { document.getElementById('who').textContent = who;
 export const film = shoot(tale), fail = shoot(flail), lesson = shoot(teach);
 function* tale() {
   // 1. the errand, the deadline, the threat
-  R.startStory(); ff(.7, () => S.mode === 'story'); window.__say('s1'); yield* wait(2.65);
-  after('Kumusta ang buhay'); yield* wait(2.45); after('Tadtarin mo'); yield* wait(3.35);
+  back = 1.07; R.startStory(); ff(.7, () => S.mode === 'story'); window.__say('s1'); yield* wait(2.75); back = 1.2;   // she is still waiting outside the picture, on the right
+  after('Kumusta ang buhay'); yield* wait(2.65); after('Tadtarin mo'); yield* wait(3.35);
   // 2. how hard can it be
   round(0, 'BAWANG', { pat: 98 }); cap('Magtatadtad lang pala.<br><b>Madali lang \'yan.</b>'); tell('p1', false); yield* said(() => chase()); yield* swing(); cap(); yield* wait(.35, () => glide(aim.x, aim.z));
   cap('…ha?'); tell('p2', false); yield* wait(.45, () => chase()); yield* swing(); yield* wait(.1); cap('Bakit <b>umiiwas?!</b>'); tell('p3', false); yield* swing(); yield* swing(); yield* swing(); yield* said(() => chase());
@@ -77,10 +83,10 @@ function* tale() {
   // 5. the titas get closer, the food gets worse, Nanay gets angrier
   round(1, 'SIBUYAS', { pts: 4210, pat: 78 }); S.cried = true; shout('d1', 'Paalis na raw si Tita Baby!'); R.real().dodges = 1; yield* wait(.5, () => chase()); yield* swing(); yield* wait(1.9, () => chase(.5)); document.body.classList.remove('cry');
   round(2, 'LUYA', { pts: 8120, pat: 57 }); shout('d2', 'Kasama pala si Tita Girlie!'); R.real().dodges = 1; yield* wait(.35, () => chase(1.6)); yield* swing(1.6); yield* wait(1.9, () => glide(1.5, 2.4, .1));
-  round(3, 'SILI', { pts: 11330, pat: 45 }); shout('d3', 'Nasa kanto na sila!'); for (let i = 0; i < 6; i++) { R.real().sta = 1; yield* swing(); }
+  round(3, 'SILI', { pts: 11330, pat: 52 }); shout('d3', 'Nasa kanto na sila!'); for (let i = 0; i < 6; i++) { R.real().sta = 1; yield* swing(); }
   round(4, 'BANGUS', { pts: 15480, pat: 32 }); cap('<i>“Nasa tapat na sila!”</i>'); tell('d4', false); yield* wait(.9, () => chase()); yield* strike(2); yield* said(() => chase()); cap('<b>Isa na lang!</b>'); tell('n7'); yield* wait(.5, () => { R.real().sta = .02; chase(); }); yield* strike(); cap(); yield* frenzy(1);
   // 6. they are here
-  R.home(); R.startEnding(); ff(.7, () => S.mode === 'story'); after('nakahain na'); yield* wait(1.6); after('panis na kayong'); yield* until('Tita naman'); yield* until('…', 1); yield* wait(1.9); R.story.next(); yield* wait(2.6);
+  back = 1.36; R.home(); R.startEnding(); ff(.7, () => S.mode === 'story'); after('nakahain na'); yield* wait(1.6); after('panis na kayong'); yield* until('Tita naman'); yield* until('…', 1); yield* wait(1.9); R.story.next(); yield* wait(2.6);
   // 7. come and play
   R.home(); card(LOGO + '<div class="n"></div><p class="a">Laro na, anak!</p><p class="b">Libre, sa browser. Phone o computer.</p>', 'fin'); window.__fx('win'); yield* wait(.5); window.__say('win'); yield* wait(3.4);
 }
