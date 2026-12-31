@@ -511,7 +511,7 @@ let keep = '';
 const KNOBS = { music: 'Music', fx: 'Effects', voice: 'Voices' }, MIXER = `<div id="mixer">${Object.entries(KNOBS).map(([k, n]) => `<div data-k="${k}"><button class="alt"></button><label for="v-${k}">${n}</label><input type="range" id="v-${k}" min="0" max="100" step="5"><output></output></div>`).join('')}</div>`;
 // who made it: shares the board with the sliders
 const link = (n, k, url) => `<a class="btn alt" href="${url}" target="_blank" rel="noopener"><svg viewBox="0 0 20 20" aria-hidden="true">${ICON[k]}</svg>${n}</a>`;
-const CREDITS = `<div id="credits">Made by<b>Jed Gabriel Malonzo</b><div class="row">${link('LinkedIn', 'in', 'https://www.linkedin.com/in/jed-gabriel-malonzo/')}${link('Instagram', 'ig', 'https://www.instagram.com/__malonzo/')}</div></div>`;
+const CREDITS = `<div id="credits">Made by<b>Jed Malonzo</b><div class="row">${link('LinkedIn', 'in', 'https://www.linkedin.com/in/jed-gabriel-malonzo/')}${link('Instagram', 'ig', 'https://www.instagram.com/__malonzo/')}</div></div>`;
 let quiet = 0; const was = {};
 function mixer() { for (const row of $('mixer').children) { const k = row.dataset.k, [btn, , bar, num] = row.children;
   const draw = () => { const v = Math.round(snd.vol[k] * 100); bar.value = v; bar.style.setProperty('--v', v + '%'); num.textContent = v ? v + '%' : 'Off'; btn.innerHTML = `<svg viewBox="0 0 20 20">${v ? ICON.on : ICON.off}</svg>`; btn.setAttribute('aria-label', `Turn ${KNOBS[k].toLowerCase()} ${v ? 'off' : 'on'}`); row.classList.toggle('off', !v); };
