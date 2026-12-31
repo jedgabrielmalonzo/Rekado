@@ -248,7 +248,7 @@ function startGame(lv = 0, at) {   // at: where a saved dish was left
   Object.assign(S, { mode: 'intro', i: 0, pat: 100, pts: 0, targets: [], timers: [], chops: 0, hits: 0, cuts: 0, total: 0, swing: null, slow: 0, log: [] });
   if (at) { Object.assign(S, at); refill(); } dress(); S.cried = false;
   slip.visible = false; $('nsay').classList.remove('on'); $('title').classList.add('hide'); $('end').classList.add('hide'); $('hud').classList.remove('hide'); $('list').classList.remove('hide'); $('pts').textContent = 0; list();
-  const d = DISHES[lv]; $('banner').innerHTML = `<div class="k">Level ${lv + 1} of ${DISHES.length}</div><div class="sign n d">${d.id}</div><div class="t">${d.en}</div><div class="q">“${VOICE['d' + lv].t}”</div>`; $('banner').classList.remove('hide'); $('tag').classList.add('hide'); after(Math.max(2.6, speak('d' + lv) + .3), intro);
+  const d = DISHES[lv]; $('banner').innerHTML = `<div class="k">Level ${lv + 1} of ${DISHES.length}</div><div class="sign n d">${d.id}</div><div class="t">${d.en}</div>`; $('banner').classList.remove('hide'); $('tag').classList.add('hide'); after(Math.max(2.6, nanay('d' + lv) + .3), intro);
 }
 const HEART = '<svg viewBox="0 0 32 30"><path class="o" d="M16 27C5 19 3 14 3 10a6.6 6.6 0 0 1 13-2.200a6.600 6.600 0 0 1 13 2.200c0 4-2 9-13 17z"/><path class="f" d="M16 27C5 19 3 14 3 10a6.6 6.6 0 0 1 13-2.200a6.600 6.600 0 0 1 13 2.200c0 4-2 9-13 17z"/><path class="s" d="M7 11c0-2 1.200-3.400 3-3.600"/></svg>';
 let lives = '';
@@ -269,12 +269,13 @@ function intro() {
   save.at = Object.fromEntries(['lv', 'i', 'pat', 'pts', 'chops', 'hits', 'cuts', 'total', 'log'].map(k => [k, S[k]])); store();
   list();
   $('banner').innerHTML = `<div class="k">Ingredient ${S.i + 1} of ${S.cast.length}</div><div class="sign n">${d.id}</div><div class="t">${d.tip}</div>`; $('banner').classList.remove('hide');
-  S.targets = []; const t = spawn(d); speak(d.id);
-  after(1.7, () => { $('banner').classList.add('hide'); $('tag').classList.remove('hide'); S.mode = 'play'; S.t = 0; S.c0 = S.chops; say(t, d.say[0]); });
+  S.targets = []; const t = spawn(d);
+  after(Math.max(1.7, nanay(d.id) + .1), () => { $('banner').classList.add('hide'); $('tag').classList.remove('hide'); S.mode = 'play'; S.t = 0; S.c0 = S.chops; say(t, d.say[0]); });
 }
 let sayT = 0;
 function say(t, txt) { if (t.fake) return; $('say').textContent = txt; $('say').classList.add('on'); sayT = 1.7; fx('taunt'); }
-function nanay(k) { speak(k); $('nsay').textContent = VOICE[k].t; $('nsay').classList.add('on'); after(2.2, () => $('nsay').classList.remove('on')); }
+let cloud = [0, 0];   // right and bottom edge of the cloud with her words: the CHOP! sign and an ingredient's bubble stay out of it
+function nanay(k) { const n = $('nsay'), len = speak(k), b = $('nanay').getBoundingClientRect(); n.textContent = VOICE[k].t; n.classList.remove('on'); cloud = [b.left + n.offsetLeft + n.offsetWidth, b.top + n.offsetTop + n.offsetHeight]; n.classList.add('on'); after(Math.max(2.2, len + .5), () => n.textContent === VOICE[k].t && n.classList.remove('on')); return len; }
 const proj = V();
 function pop(txt, p, cls = '') { if ($('pops').childElementCount > 9) $('pops').firstChild.remove(); proj.copy(p); proj.y += .8; proj.project(cam); const e = document.createElement('div'); e.className = 'pop ' + cls; e.textContent = txt;
   e.style.left = clamp((proj.x + 1) * 50, 12, 88) + '%'; e.style.top = clamp((1 - proj.y) * 50, 16, 88) + '%'; e.onanimationend = () => e.remove(); $('pops').append(e); }
@@ -322,7 +323,7 @@ function finish(t, k, d) {
   p.r *= 1.6; const r = cutPiece(p, kk, d, 3); pieces.push(...(r || [p])); S.targets = [];
   const quick = Math.max(100, Math.round(1500 - S.t * 28)); S.pts += quick; S.log[S.i] = { id: t.def.id, t: S.t };
   pop(S.t < 8 ? 'Perfect!' : 'Gotcha!', p.g.position); after(.25, () => pop('+' + quick, p.g.position, 's'));
-  $('tag').classList.add('hide'); $('bonus').classList.remove('hide'); S.mode = 'bonus'; S.bonus = T.bonus; S.rc = 0; S.swing && (S.swing.hit = true); S.zoom = 1; snd.hot = true; tally();
+  if (cloud[0] > W / 2 - 190) $('nsay').classList.remove('on'); $('tag').classList.add('hide'); $('bonus').classList.remove('hide'); S.mode = 'bonus'; S.bonus = T.bonus; S.rc = 0; S.swing && (S.swing.hit = true); S.zoom = 1; snd.hot = true; tally();
 }
 function tally() { $('bcnt').textContent = `${S.rc} cuts · ${pieces.length} pieces`; }
 function cutInto(L, k, d, cap) { let n = 0; for (const o of [...L]) { if (L.length >= cap) break; const r = cutPiece(o, k, d, HALF); if (r) { L.splice(L.indexOf(o), 1, ...r); n++; } } return n; }
@@ -467,7 +468,7 @@ function hud() {
   $('pat').style.transform = `scaleX(${clamp(S.pat / 100, 0, 1)})`; $('nanay').classList.toggle('low', S.pat < 18); feel();
   if (shown !== S.pts) { shown = Math.abs(S.pts - shown) < 12 ? S.pts : Math.round(lerp(shown, S.pts, .18)); $('pts').textContent = shown.toLocaleString(); }
   if (S.mode === 'bonus') $('btime').style.transform = `scaleX(${clamp(S.bonus / T.bonus, 0, 1)})`;
-  const t = real(); if (t) { proj.set(t.pos.x, t.p.rest * 2 + t.y + .25, t.pos.z).project(cam); $('tag').style.transform = `translate(${clamp((proj.x + 1) / 2 * W, 116, W - 116)}px,${Math.max(150, (1 - proj.y) / 2 * H - (t.def.hp ? 48 : 14))}px)`; $('sta').style.transform = `scaleX(${t.sta})`; $('sta').style.background = t.sta < .3 ? '#ff5a45' : '#5fd13c'; hearts(t.def.hp || 0, t.hp); }
+  const t = real(); if (t) { proj.set(t.pos.x, t.p.rest * 2 + t.y + .25, t.pos.z).project(cam); const x = clamp((proj.x + 1) / 2 * W, 116, W - 116), y = Math.max(150, (1 - proj.y) / 2 * H - (t.def.hp ? 48 : 14)), meet = $('nsay').classList.contains('on') && x - 112 < cloud[0] && y - 92 < cloud[1]; $('tag').classList.toggle('quiet', meet); $('tag').style.transform = `translate(${x}px,${meet ? Math.max(y, cloud[1] + 8) : y}px)`; $('sta').style.transform = `scaleX(${t.sta})`; $('sta').style.background = t.sta < .3 ? '#ff5a45' : '#5fd13c'; hearts(t.def.hp || 0, t.hp); }
 }
 let res = 1, W = 1, H = 1;   // res drops when the device can't keep up
 const EDGE = {};   // how far the knife reaches
@@ -508,7 +509,7 @@ let quiet = 0; const was = {};
 function mixer() { for (const row of $('mixer').children) { const k = row.dataset.k, [btn, , bar, num] = row.children;
   const draw = () => { const v = Math.round(snd.vol[k] * 100); bar.value = v; bar.style.setProperty('--v', v + '%'); num.textContent = v ? v + '%' : 'Off'; btn.innerHTML = `<svg viewBox="0 0 20 20">${v ? ICON.on : ICON.off}</svg>`; btn.setAttribute('aria-label', `Turn ${KNOBS[k].toLowerCase()} ${v ? 'off' : 'on'}`); row.classList.toggle('off', !v); };
   const set = v => { if (v && snd.muted) toggleMute(); volume(k, v); save.vol[k] = v; draw(); };
-  const hear = () => { store(); suspend(false); clearTimeout(quiet); quiet = setTimeout(() => S.paused && suspend(true), 2200); if (snd.vol[k]) k === 'fx' ? setTimeout(() => fx('cut'), 60) : k === 'voice' && speak('BAWANG'); };   // sound is asleep while paused: wake it for a sample
+  const hear = () => { store(); suspend(false); clearTimeout(quiet); quiet = setTimeout(() => S.paused && suspend(true), 2200); if (snd.vol[k]) k === 'fx' ? setTimeout(() => fx('cut'), 60) : k === 'voice' && speak('w1'); };   // sound is asleep while paused: wake it for a sample
   bar.oninput = () => set(bar.value / 100); bar.onchange = hear; btn.onclick = () => { if (snd.vol[k]) was[k] = snd.vol[k]; set(snd.vol[k] ? 0 : was[k] || 1); hear(); }; draw(); } }
 function pause(p) { if (S.mode === 'title' || S.mode === 'end' || S.mode === 'blink' || p === S.paused) return; S.paused = p; clearTimeout(quiet); suspend(p); const b = $('banner'); if (p) { keep = b.innerHTML; b.innerHTML = '<div class="sign n">PAUSED</div><div class="t">Click or press Esc to resume</div>' + MIXER + '<div class="row"><button id="resume">Resume</button><button id="quit" class="alt">Main menu</button></div>'; b.classList.remove('hide'); $('resume').onclick = () => pause(false); $('quit').onclick = home; mixer(); } else if (S.mode === 'intro') b.innerHTML = keep; else b.classList.add('hide'); }
 $('mute').onclick = toggleMute; $('pause').onclick = () => { pause(!S.paused); $('pause').blur(); }; $('go').onclick = () => peek ? startEnding() : left() ? startGame(left().lv, left()) : save.open ? startGame(save.open) : startStory(); progress(); $('skip').onclick = endStory; if (save.mute) toggleMute(); for (const k in KNOBS) { const v = save.vol?.[k]; if (v >= 0 && v <= 1) volume(k, v); } speaker(); wake();
@@ -553,7 +554,7 @@ function storyPic({ m, h, big, sub, n, dare }) {
   eye.position.set(0, 7.4, 12); eye.lookAt(0, 1, -1.6); gl.setPixelRatio(1); gl.setSize(W, H, false); gl.render(scene, eye); g.drawImage(gl.domElement, 0, 0); resize(); gl.render(scene, cam);
   const line = (t, y, size, color, font = 'Londrina') => { t = font === 'Londrina' ? t.toUpperCase() : t; do g.font = `${font === 'Londrina' ? 400 : 700} ${size}px ${font}, sans-serif`; while (g.measureText(t).width > 700 && (size -= 2) > 20); g.textAlign = 'center'; g.fillStyle = color; g.fillText(t, W / 2, y); };
   const box = (x, y, w, h, r, fill) => { g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, r) : g.rect(x, y, w, h); g.fillStyle = fill; g.fill(); }, shade = on => { g.shadowColor = on ? '#0006' : '#0000'; g.shadowOffsetY = on ? 14 : 0; }, put = (im, ...a) => im.naturalWidth && g.drawImage(im, ...a);
-  shade(1); box(130, 975, 820, 430, 20, '#fff3d2'); shade(0);
+  shade(1); box(130, 975, 820, 430, 20, '#fffdf8'); shade(0);
   const f = document.createElement('canvas'), q = f.getContext('2d'), k = 3; f.width = f.height = 120 * k; if (art.frame.naturalWidth) q.drawImage(art.frame, 0, 0, f.width, f.height);   // the bamboo frame of the cards, corner by corner
   const rail = (sx, sy, sw, sh, x, y, w, h) => g.drawImage(f, sx * k, sy * k, sw * k, sh * k, x, y, w, h), X = 116, Y = 961, B = 848, D = 458, z = 58, sx = (B - 2 * z) / 8, sy = (D - 2 * z) / 4;
   for (let i = 0; i < 8; i++) for (const [s, y] of [[0, Y], [92, Y + D - z]]) rail(28, s, 64, 28, X + z + i * sx, y, sx + 1, z); for (let i = 0; i < 4; i++) for (const [s, x] of [[0, X], [92, X + B - z]]) rail(s, 28, 28, 64, x, Y + z + i * sy, z, sy + 1);
