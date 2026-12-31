@@ -206,9 +206,13 @@ button:hover{background:repeating-linear-gradient(90deg,#0000 0 44px,#7a4c1466 4
 </div>
 <div id="flash"></div><div class="lid u"></div><div class="lid l"></div>
 <script>
-// a very old browser, or one without 3D: say so instead of loading forever
-addEventListener('error', e => { const go = document.getElementById('go'); if (!go.disabled || e.target.tagName && e.target.tagName !== 'SCRIPT') return; document.querySelector('.low2 p').textContent = 'The game could not start here. Reload the page, or open this link in Chrome or Safari.'; go.remove(); }, true);
+// a very old browser, or one without 3D: say so instead of loading forever; a blocked visitor counter must not stop anybody
+addEventListener('error', e => { const go = document.getElementById('go'); if (!go.disabled || /_vercel/.test(e.target.src || e.filename) || e.target.tagName && e.target.tagName !== 'SCRIPT') return; document.querySelector('.low2 p').textContent = 'The game could not start here. Reload the page, or open this link in Chrome or Safari.'; go.remove(); }, true);
+// Vercel counts the visits: no cookies, nothing saved on the player's side; what Facebook adds to the link is not sent
+window.va = function () { (window.vaq = window.vaq || []).push(arguments); };
+va('beforeSend', e => ({ ...e, url: e.url.split('?')[0] }));
 </script>
+<script async src="/_vercel/insights/script.js"></script>
 <script type="module" src="game.js"></script>
 </body>
 </html>
